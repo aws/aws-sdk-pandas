@@ -252,9 +252,13 @@ def _read_query_chunked(table_name: str, dynamodb_client: "DynamoDBClient", **kw
     next_token: str | None = "init_token"  # Dummy token
     total_items = 0
 
+    @_handle_reserved_keyword_error
+    def _query(**request: Any) -> tuple[Any, dict[str, Any]]:
+        return dynamodb_client.query(TableName=table_name, **request), request
+
     # Handle pagination
     while next_token:
-        response = _handle_reserved_keyword_error(dynamodb_client.query)(TableName=table_name, **kwargs)
+        response, kwargs = _query(**kwargs)
         items = response.get("Items", [])
         total_items += len(items)
         yield [_deserialize_item(item) for item in items]
@@ -285,16 +289,17 @@ def _read_batch_items_chunked(
     deserializer = TypeDeserializer()
 
     @_handle_reserved_keyword_error
-    def _batch_get_item(**request: Any) -> Any:
-        return dynamodb_client.batch_get_item(RequestItems={table_name: request})
+    def _batch_get_item(**request: Any) -> tuple[Any, dict[str, Any]]:
+        return dynamodb_client.batch_get_item(RequestItems={table_name: request}), request
 
     # BatchGetItem accepts at most 100 keys per request
     # SEE: https://docs.aws.amazon.com/amazondynamodb/latest/APIReference/API_BatchGetItem.html
     keys = kwargs.pop("Keys")
+    request = kwargs
     for i in range(0, len(keys), _MAX_BATCH_GET_ITEM_KEYS):
-        request = {**kwargs, "Keys": keys[i : i + _MAX_BATCH_GET_ITEM_KEYS]}
+        request = {**request, "Keys": keys[i : i + _MAX_BATCH_GET_ITEM_KEYS]}
 
-        response = _batch_get_item(**request)
+        response, request = _batch_get_item(**request)
         yield [
             _deserialize_item(d, deserializer) for d in response.get("Responses", {table_name: []}).get(table_name, [])
         ]
@@ -306,7 +311,7 @@ def _read_batch_items_chunked(
         while response["UnprocessedKeys"]:
             request["Keys"] = response["UnprocessedKeys"][table_name]["Keys"]
 
-            response = _batch_get_item(**request)
+            response, request = _batch_get_item(**request)
             yield [
                 _deserialize_item(d, deserializer)
                 for d in response.get("Responses", {table_name: []}).get(table_name, [])

@@ -1150,6 +1150,40 @@ def test_dynamodb_read_items_reserved_keyword_column_prefix(
     assert sorted(items, key=lambda item: item["key"]) == expected
 
 
+@pytest.mark.parametrize("chunked", [False, True])
+def test_dynamodb_read_items_reserved_keyword_more_than_100_partition_values(
+    moto_dynamodb_client, moto_dynamodb_table, chunked
+) -> None:
+    wr.dynamodb.put_items(items=[{"key": i, "key_id": f"id{i}"} for i in range(250)], table_name=moto_dynamodb_table)
+
+    call = botocore.client.BaseClient._make_api_call
+    rejected = []
+
+    def mock_make_api_call(self, operation_name, kwarg):
+        try:
+            return call(self, operation_name, kwarg)
+        except ClientError as e:
+            message = e.response["Error"]["Message"]
+            if message.startswith("ProjectionExpression: Attribute name is a reserved keyword"):
+                rejected.append(operation_name)
+                e.response["Error"]["Message"] = f"Invalid {message}"
+            raise
+
+    with mock.patch("botocore.client.BaseClient._make_api_call", new=mock_make_api_call):
+        items = wr.dynamodb.read_items(
+            table_name=moto_dynamodb_table,
+            partition_values=list(range(250)),
+            columns=["key", "key_id"],
+            as_dataframe=False,
+            chunked=chunked,
+        )
+        if chunked:
+            items = [item for chunk in items for item in chunk]
+
+    assert sorted(int(item["key"]) for item in items) == list(range(250))
+    assert rejected == ["BatchGetItem"]
+
+
 def _capture_timestream_write_records(session: boto3.Session) -> list:
     captured: list = []
 
