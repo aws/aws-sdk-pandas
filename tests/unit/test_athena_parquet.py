@@ -75,7 +75,7 @@ def test_parquet_catalog(path, path2, glue_table, glue_table2, glue_database):
 @pytest.mark.parametrize("use_threads", [True, False])
 @pytest.mark.parametrize("max_rows_by_file", [None, 0, 40, 250, 1000])
 @pytest.mark.parametrize("partition_cols", [None, ["par0"], ["par0", "par1"]])
-def test_file_size(path, glue_table, glue_database, use_threads, max_rows_by_file, partition_cols):
+def test_file_size(path, glue_table, glue_database, use_threads, max_rows_by_file, partition_cols, athena_workgroup):
     df = get_df_list()
     df = pd.concat([df for _ in range(100)])
 
@@ -101,7 +101,9 @@ def test_file_size(path, glue_table, glue_database, use_threads, max_rows_by_fil
     ensure_data_types(df2, has_list=True)
     assert df2.shape == (300, 19)
     assert df.iint8.sum() == df2.iint8.sum()
-    df2 = wr.athena.read_sql_table(database=glue_database, table=glue_table, use_threads=use_threads)
+    df2 = wr.athena.read_sql_table(
+        database=glue_database, table=glue_table, use_threads=use_threads, workgroup=athena_workgroup
+    )
     ensure_data_types(df2, has_list=True)
     assert df2.shape == (300, 19)
     assert df.iint8.sum() == df2.iint8.sum()
@@ -121,7 +123,7 @@ def test_parquet_catalog_duplicated(path, glue_table, glue_database):
         )
 
 
-def test_parquet_catalog_casting(path, glue_database, glue_table):
+def test_parquet_catalog_casting(path, glue_database, glue_table, athena_workgroup):
     wr.s3.to_parquet(
         df=get_df_cast(),
         path=path,
@@ -151,15 +153,19 @@ def test_parquet_catalog_casting(path, glue_database, glue_table):
     df = wr.s3.read_parquet(path=path)
     assert df.shape == (3, 16)
     ensure_data_types(df=df, has_list=False)
-    df = wr.athena.read_sql_table(table=glue_table, database=glue_database, ctas_approach=True)
+    df = wr.athena.read_sql_table(
+        table=glue_table, database=glue_database, ctas_approach=True, workgroup=athena_workgroup
+    )
     assert df.shape == (3, 16)
     ensure_data_types(df=df, has_list=False)
-    df = wr.athena.read_sql_table(table=glue_table, database=glue_database, ctas_approach=False)
+    df = wr.athena.read_sql_table(
+        table=glue_table, database=glue_database, ctas_approach=False, workgroup=athena_workgroup
+    )
     assert df.shape == (3, 16)
     ensure_data_types(df=df, has_list=False)
 
 
-def test_parquet_catalog_casting_to_string_with_null(path, glue_table, glue_database):
+def test_parquet_catalog_casting_to_string_with_null(path, glue_table, glue_database, athena_workgroup):
     data = [{"A": "foo"}, {"A": "boo", "B": "bar"}]
     df = pd.DataFrame(data)
     wr.s3.to_parquet(
@@ -175,19 +181,23 @@ def test_parquet_catalog_casting_to_string_with_null(path, glue_table, glue_data
     for dtype in df.dtypes.values:
         assert str(dtype) == "string"
     assert pd.isna(df[df["a"] == "foo"].b.iloc[0])
-    df = wr.athena.read_sql_table(table=glue_table, database=glue_database, ctas_approach=True)
+    df = wr.athena.read_sql_table(
+        table=glue_table, database=glue_database, ctas_approach=True, workgroup=athena_workgroup
+    )
     assert df.shape == (2, 2)
     for dtype in df.dtypes.values:
         assert str(dtype) == "string"
     assert pd.isna(df[df["a"] == "foo"].b.iloc[0])
     df = wr.athena.read_sql_query(
-        f"SELECT count(*) as counter FROM {glue_table} WHERE b is NULL ", database=glue_database
+        f"SELECT count(*) as counter FROM {glue_table} WHERE b is NULL ",
+        database=glue_database,
+        workgroup=athena_workgroup,
     )
     assert df.counter.iloc[0] == 1
 
 
 @pytest.mark.parametrize("compression", [None, "gzip", "snappy"])
-def test_parquet_compress(path, glue_table, glue_database, compression):
+def test_parquet_compress(path, glue_table, glue_database, compression, athena_workgroup):
     wr.s3.to_parquet(
         df=get_df(),
         path=path,
@@ -197,13 +207,13 @@ def test_parquet_compress(path, glue_table, glue_database, compression):
         table=glue_table,
         mode="overwrite",
     )
-    df2 = wr.athena.read_sql_table(glue_table, glue_database)
+    df2 = wr.athena.read_sql_table(glue_table, glue_database, workgroup=athena_workgroup)
     ensure_data_types(df2)
     df2 = wr.s3.read_parquet(path=path)
     ensure_data_types(df2)
 
 
-def test_parquet_char_length(path, glue_database, glue_table):
+def test_parquet_char_length(path, glue_database, glue_table, athena_workgroup):
     df = pd.DataFrame(
         {"id": [1, 2], "cchar": ["foo", "boo"], "date": [datetime.date(2020, 1, 1), datetime.date(2020, 1, 2)]}
     )
@@ -223,7 +233,7 @@ def test_parquet_char_length(path, glue_database, glue_table):
     assert len(df2.columns) == 3
     assert df2.id.sum() == 3
 
-    df2 = wr.athena.read_sql_table(table=glue_table, database=glue_database)
+    df2 = wr.athena.read_sql_table(table=glue_table, database=glue_database, workgroup=athena_workgroup)
     assert len(df2.index) == 2
     assert len(df2.columns) == 3
     assert df2.id.sum() == 3
@@ -231,7 +241,7 @@ def test_parquet_char_length(path, glue_database, glue_table):
 
 @pytest.mark.parametrize("col2", [[1, 1, 1, 1, 1], [1, 2, 3, 4, 5], [1, 1, 1, 1, 2], [1, 2, 2, 2, 2]])
 @pytest.mark.parametrize("chunked", [True, 1, 2, 100])
-def test_parquet_chunked(path, glue_database, glue_table, col2, chunked):
+def test_parquet_chunked(path, glue_database, glue_table, col2, chunked, athena_workgroup):
     values = list(range(5))
     df = pd.DataFrame({"col1": values, "col2": col2})
     wr.s3.to_parquet(
@@ -255,7 +265,11 @@ def test_parquet_chunked(path, glue_database, glue_table, col2, chunked):
     else:
         assert len(dfs) == len(set(col2))
 
-    dfs = list(wr.athena.read_sql_table(database=glue_database, table=glue_table, chunksize=chunked))
+    dfs = list(
+        wr.athena.read_sql_table(
+            database=glue_database, table=glue_table, chunksize=chunked, workgroup=athena_workgroup
+        )
+    )
     assert sum(values) == pd.concat(dfs, ignore_index=True).col1.sum()
     if chunked is not True:
         assert len(dfs) == int(math.ceil(len(df) / chunked))
@@ -265,7 +279,7 @@ def test_parquet_chunked(path, glue_database, glue_table, col2, chunked):
 
 
 @pytest.mark.xfail(is_ray_modin, raises=AssertionError, reason="Issue since upgrading to PyArrow 11.0")
-def test_unsigned_parquet(path, glue_database, glue_table):
+def test_unsigned_parquet(path, glue_database, glue_table, athena_workgroup):
     df = pd.DataFrame({"c0": [0, 0, (2**8) - 1], "c1": [0, 0, (2**16) - 1], "c2": [0, 0, (2**32) - 1]})
     df["c0"] = df.c0.astype("uint8")
     df["c1"] = df.c1.astype("uint16")
@@ -278,7 +292,7 @@ def test_unsigned_parquet(path, glue_database, glue_table):
         table=glue_table,
         mode="overwrite",
     )
-    df = wr.athena.read_sql_table(table=glue_table, database=glue_database)
+    df = wr.athena.read_sql_table(table=glue_table, database=glue_database, workgroup=athena_workgroup)
     assert df.c0.sum() == (2**8) - 1
     assert df.c1.sum() == (2**16) - 1
     assert df.c2.sum() == (2**32) - 1
@@ -304,7 +318,7 @@ def test_unsigned_parquet(path, glue_database, glue_table):
         )
 
 
-def test_parquet_overwrite_partition_cols(path, glue_database, glue_table):
+def test_parquet_overwrite_partition_cols(path, glue_database, glue_table, athena_workgroup):
     df = pd.DataFrame({"c0": [1, 2, 1, 2], "c1": [1, 2, 1, 2], "c2": [2, 1, 2, 1]})
     wr.s3.to_parquet(
         df=df,
@@ -315,7 +329,7 @@ def test_parquet_overwrite_partition_cols(path, glue_database, glue_table):
         mode="overwrite",
         partition_cols=["c2"],
     )
-    df = wr.athena.read_sql_table(table=glue_table, database=glue_database)
+    df = wr.athena.read_sql_table(table=glue_table, database=glue_database, workgroup=athena_workgroup)
     assert len(df.index) == 4
     assert len(df.columns) == 3
     assert df.c0.sum() == 6
@@ -331,7 +345,7 @@ def test_parquet_overwrite_partition_cols(path, glue_database, glue_table):
         mode="overwrite",
         partition_cols=["c1", "c2"],
     )
-    df = wr.athena.read_sql_table(table=glue_table, database=glue_database)
+    df = wr.athena.read_sql_table(table=glue_table, database=glue_database, workgroup=athena_workgroup)
     assert len(df.index) == 4
     assert len(df.columns) == 3
     assert df.c0.sum() == 6
@@ -340,11 +354,11 @@ def test_parquet_overwrite_partition_cols(path, glue_database, glue_table):
 
 
 @pytest.mark.parametrize("partition_cols", [None, ["c2"], ["c1", "c2"]])
-def test_store_metadata_partitions_dataset(glue_database, glue_table, path, partition_cols):
+def test_store_metadata_partitions_dataset(glue_database, glue_table, path, partition_cols, athena_workgroup):
     df = pd.DataFrame({"c0": [0, 1, 2], "c1": [3, 4, 5], "c2": [6, 7, 8]})
     wr.s3.to_parquet(df=df, path=path, dataset=True, partition_cols=partition_cols)
     wr.s3.store_parquet_metadata(path=path, database=glue_database, table=glue_table, dataset=True)
-    df2 = wr.athena.read_sql_table(table=glue_table, database=glue_database)
+    df2 = wr.athena.read_sql_table(table=glue_table, database=glue_database, workgroup=athena_workgroup)
     assert len(df.index) == len(df2.index)
     assert len(df.columns) == len(df2.columns)
     assert df.c0.sum() == df2.c0.sum()
@@ -353,7 +367,7 @@ def test_store_metadata_partitions_dataset(glue_database, glue_table, path, part
 
 
 @pytest.mark.parametrize("partition_cols", [None, ["c2"], ["c1", "c2"]])
-def test_store_metadata_partitions_sample_dataset(glue_database, glue_table, path, partition_cols):
+def test_store_metadata_partitions_sample_dataset(glue_database, glue_table, path, partition_cols, athena_workgroup):
     num_files = 10
     df = pd.DataFrame({"c0": [0, 1, 2], "c1": [3, 4, 5], "c2": [6, 7, 8]})
     for _ in range(num_files):
@@ -366,7 +380,7 @@ def test_store_metadata_partitions_sample_dataset(glue_database, glue_table, pat
         sampling=0.25,
         dataset=True,
     )
-    df2 = wr.athena.read_sql_table(table=glue_table, database=glue_database)
+    df2 = wr.athena.read_sql_table(table=glue_table, database=glue_database, workgroup=athena_workgroup)
     assert len(df.index) * num_files == len(df2.index)
     assert len(df.columns) == len(df2.columns)
     assert df.c0.sum() * num_files == df2.c0.sum()
@@ -407,7 +421,7 @@ def test_store_metadata_ignore_null_columns_partitions(glue_database, glue_table
 
 
 @pytest.mark.parametrize("partition_cols", [None, ["c1"], ["c2"], ["c1", "c2"], ["c2", "c1"]])
-def test_to_parquet_reverse_partitions(glue_database, glue_table, path, partition_cols):
+def test_to_parquet_reverse_partitions(glue_database, glue_table, path, partition_cols, athena_workgroup):
     df = pd.DataFrame({"c0": [0, 1, 2], "c1": [3, 4, 5], "c2": [6, 7, 8]})
     wr.s3.to_parquet(
         df=df,
@@ -417,14 +431,14 @@ def test_to_parquet_reverse_partitions(glue_database, glue_table, path, partitio
         table=glue_table,
         partition_cols=partition_cols,
     )
-    df2 = wr.athena.read_sql_table(table=glue_table, database=glue_database)
+    df2 = wr.athena.read_sql_table(table=glue_table, database=glue_database, workgroup=athena_workgroup)
     assert df.shape == df2.shape
     assert df.c0.sum() == df2.c0.sum()
     assert df.c1.sum() == df2.c1.sum()
     assert df.c2.sum() == df2.c2.sum()
 
 
-def test_to_parquet_nested_append(glue_database, glue_table, path):
+def test_to_parquet_nested_append(glue_database, glue_table, path, athena_workgroup):
     df = pd.DataFrame(
         {
             "c0": [[1, 2, 3], [4, 5, 6]],
@@ -436,16 +450,20 @@ def test_to_parquet_nested_append(glue_database, glue_table, path):
         }
     )
     wr.s3.to_parquet(df=df, path=path, dataset=True, database=glue_database, table=glue_table)
-    df2 = wr.athena.read_sql_query(sql=f"SELECT c0, c1, c2, c4 FROM {glue_table}", database=glue_database)
+    df2 = wr.athena.read_sql_query(
+        sql=f"SELECT c0, c1, c2, c4 FROM {glue_table}", database=glue_database, workgroup=athena_workgroup
+    )
     assert len(df2.index) == 2
     assert len(df2.columns) == 4
     wr.s3.to_parquet(df=df, path=path, dataset=True, database=glue_database, table=glue_table)
-    df2 = wr.athena.read_sql_query(sql=f"SELECT c0, c1, c2, c4 FROM {glue_table}", database=glue_database)
+    df2 = wr.athena.read_sql_query(
+        sql=f"SELECT c0, c1, c2, c4 FROM {glue_table}", database=glue_database, workgroup=athena_workgroup
+    )
     assert len(df2.index) == 4
     assert len(df2.columns) == 4
 
 
-def test_to_parquet_nested_cast(glue_database, glue_table, path):
+def test_to_parquet_nested_cast(glue_database, glue_table, path, athena_workgroup):
     df = pd.DataFrame({"c0": [[1, 2, 3], [4, 5, 6]], "c1": [[], []], "c2": [{"a": 1, "b": 2}, {"a": 3, "b": 4}]})
     wr.s3.to_parquet(
         df=df,
@@ -457,12 +475,14 @@ def test_to_parquet_nested_cast(glue_database, glue_table, path):
     )
     df = pd.DataFrame({"c0": [[1, 2, 3], [4, 5, 6]], "c1": [["a"], ["b"]], "c2": [{"a": 1, "b": 2}, {"a": 3, "b": 4}]})
     wr.s3.to_parquet(df=df, path=path, dataset=True, database=glue_database, table=glue_table)
-    df2 = wr.athena.read_sql_query(sql=f"SELECT c0, c2 FROM {glue_table}", database=glue_database)
+    df2 = wr.athena.read_sql_query(
+        sql=f"SELECT c0, c2 FROM {glue_table}", database=glue_database, workgroup=athena_workgroup
+    )
     assert len(df2.index) == 4
     assert len(df2.columns) == 2
 
 
-def test_parquet_catalog_casting_to_string(path, glue_table, glue_database):
+def test_parquet_catalog_casting_to_string(path, glue_table, glue_database, athena_workgroup):
     for df in [get_df(), get_df_cast()]:
         wr.s3.to_parquet(
             df=df,
@@ -495,11 +515,15 @@ def test_parquet_catalog_casting_to_string(path, glue_table, glue_database):
         assert df.shape == (3, 16)
         for dtype in df.dtypes.values:
             assert str(dtype) == "string"
-        df = wr.athena.read_sql_table(table=glue_table, database=glue_database, ctas_approach=True)
+        df = wr.athena.read_sql_table(
+            table=glue_table, database=glue_database, ctas_approach=True, workgroup=athena_workgroup
+        )
         assert df.shape == (3, 16)
         for dtype in df.dtypes.values:
             assert str(dtype) == "string"
-        df = wr.athena.read_sql_table(table=glue_table, database=glue_database, ctas_approach=False)
+        df = wr.athena.read_sql_table(
+            table=glue_table, database=glue_database, ctas_approach=False, workgroup=athena_workgroup
+        )
         assert df.shape == (3, 16)
         for dtype in df.dtypes.values:
             assert str(dtype) == "string"
@@ -532,9 +556,11 @@ def test_read_parquet_filter_partitions(path, glue_table, glue_database, use_thr
 
 
 @pytest.mark.parametrize("use_threads", [True, False])
-def test_read_parquet_mutability(path, glue_table, glue_database, use_threads):
+def test_read_parquet_mutability(path, glue_table, glue_database, use_threads, athena_workgroup):
     sql = "SELECT timestamp '2012-08-08 01:00:00.000' AS c0"
-    df = wr._arrow.ensure_df_is_mutable(wr.athena.read_sql_query(sql, "default", use_threads=use_threads))
+    df = wr._arrow.ensure_df_is_mutable(
+        wr.athena.read_sql_query(sql, "default", use_threads=use_threads, workgroup=athena_workgroup)
+    )
     df["c0"] = df["c0"] + pd.DateOffset(months=-2)
     assert df.c0[0].value == 1339117200000000000
 
@@ -552,27 +578,27 @@ def test_glue_number_of_versions_created(path, glue_table, glue_database):
     assert wr.catalog.get_table_number_of_versions(table=glue_table, database=glue_database) == 1
 
 
-def test_sanitize_index(path, glue_table, glue_database):
+def test_sanitize_index(path, glue_table, glue_database, athena_workgroup):
     df = pd.DataFrame({"id": [1, 2], "DATE": [datetime.date(2020, 1, 1), datetime.date(2020, 1, 2)]})
     df.set_index("DATE", inplace=True, verify_integrity=True)
     wr.s3.to_parquet(df, path, dataset=True, index=True, database=glue_database, table=glue_table, mode="overwrite")
     df = pd.DataFrame({"id": [1, 2], "DATE": [datetime.date(2020, 1, 1), datetime.date(2020, 1, 2)]})
     df.set_index("DATE", inplace=True, verify_integrity=True)
     wr.s3.to_parquet(df, path, dataset=True, index=True, database=glue_database, table=glue_table, mode="append")
-    df2 = wr.athena.read_sql_table(database=glue_database, table=glue_table)
+    df2 = wr.athena.read_sql_table(database=glue_database, table=glue_table, workgroup=athena_workgroup)
     assert df2.shape == (4, 2)
     assert df2.id.sum() == 6
     assert list(df2.columns) == ["id", "date"]
 
 
-def test_to_parquet_sanitize(path, glue_database):
+def test_to_parquet_sanitize(path, glue_database, athena_workgroup):
     df = pd.DataFrame({"C0": [0, 1], "camelCase": [2, 3], "c**--2": [4, 5]})
     table_name = "TableName*!"
     wr.catalog.delete_table_if_exists(database=glue_database, table="tablename_")
     wr.s3.to_parquet(
         df, path, dataset=True, database=glue_database, table=table_name, mode="overwrite", partition_cols=["c**--2"]
     )
-    df2 = wr.athena.read_sql_table(database=glue_database, table=table_name)
+    df2 = wr.athena.read_sql_table(database=glue_database, table=table_name, workgroup=athena_workgroup)
     wr.catalog.delete_table_if_exists(database=glue_database, table="tablename_")
     assert df.shape == df2.shape
     assert list(df) != list(df2)  # make sure the original DataFrame is not modified by this
@@ -582,7 +608,7 @@ def test_to_parquet_sanitize(path, glue_database):
     assert df2.c_2.sum() == 9
 
 
-def test_schema_evolution_disabled(path, glue_table, glue_database):
+def test_schema_evolution_disabled(path, glue_table, glue_database, athena_workgroup):
     wr.s3.to_parquet(
         df=pd.DataFrame({"c0": [1]}),
         path=path,
@@ -608,12 +634,12 @@ def test_schema_evolution_disabled(path, glue_table, glue_database):
         database=glue_database,
         schema_evolution=False,
     )
-    df2 = wr.athena.read_sql_table(database=glue_database, table=glue_table)
+    df2 = wr.athena.read_sql_table(database=glue_database, table=glue_table, workgroup=athena_workgroup)
     assert df2.shape == (2, 1)
     assert df2.c0.sum() == 3
 
 
-def test_date_cast(path, glue_table, glue_database):
+def test_date_cast(path, glue_table, glue_database, athena_workgroup):
     df = pd.DataFrame(
         {
             "c0": [
@@ -654,13 +680,14 @@ def test_date_cast(path, glue_table, glue_database):
         table=glue_table,
         ctas_approach=False,
         pyarrow_additional_kwargs={"ignore_metadata": True},
+        workgroup=athena_workgroup,
     )
     assert pandas_equals(df_expected, df3)
 
 
 @pytest.mark.parametrize("use_threads", [True, False])
 @pytest.mark.parametrize("partition_cols", [None, ["par0"], ["par0", "par1"]])
-def test_partitions_overwrite(path, glue_table, glue_database, use_threads, partition_cols):
+def test_partitions_overwrite(path, glue_table, glue_database, use_threads, partition_cols, athena_workgroup):
     df = get_df_list()
     wr.s3.to_parquet(
         df=df,
@@ -682,13 +709,15 @@ def test_partitions_overwrite(path, glue_table, glue_database, use_threads, part
         partition_cols=partition_cols,
         mode="overwrite_partitions",
     )
-    df2 = wr.athena.read_sql_table(database=glue_database, table=glue_table, use_threads=use_threads)
+    df2 = wr.athena.read_sql_table(
+        database=glue_database, table=glue_table, use_threads=use_threads, workgroup=athena_workgroup
+    )
     ensure_data_types(df2, has_list=True)
     assert df2.shape == (3, 19)
     assert df.iint8.sum() == df2.iint8.sum()
 
 
-def test_empty_dataframe(path, glue_database, glue_table):
+def test_empty_dataframe(path, glue_database, glue_table, athena_workgroup):
     df = get_df_list()
     wr.s3.to_parquet(
         df=df,
@@ -698,8 +727,12 @@ def test_empty_dataframe(path, glue_database, glue_table):
         table=glue_table,
     )
     sql = f"SELECT * FROM {glue_table} WHERE par0 = :par0"
-    df_uncached = wr.athena.read_sql_query(sql=sql, database=glue_database, ctas_approach=True, params={"par0": 999})
-    df_cached = wr.athena.read_sql_query(sql=sql, database=glue_database, ctas_approach=True, params={"par0": 999})
+    df_uncached = wr.athena.read_sql_query(
+        sql=sql, database=glue_database, ctas_approach=True, params={"par0": 999}, workgroup=athena_workgroup
+    )
+    df_cached = wr.athena.read_sql_query(
+        sql=sql, database=glue_database, ctas_approach=True, params={"par0": 999}, workgroup=athena_workgroup
+    )
     assert set(df.columns) == set(df_uncached.columns)
     assert set(df.columns) == set(df_cached.columns)
 
@@ -756,7 +789,7 @@ def test_failing_catalog(path, glue_table, use_threads):
     assert len(wr.s3.list_objects(path)) == 0
 
 
-def test_cast_decimal(path, glue_table, glue_database):
+def test_cast_decimal(path, glue_table, glue_database, athena_workgroup):
     df = pd.DataFrame(
         {"c0": [100.1], "c1": ["100.1"], "c2": [Decimal((0, (1, 0, 0, 1), -1))], "c3": [Decimal((0, (1, 0, 0, 1), -1))]}
     )
@@ -768,7 +801,7 @@ def test_cast_decimal(path, glue_table, glue_database):
         table=glue_table,
         dtype={"c0": "decimal(4,1)", "c1": "decimal(4,1)", "c2": "decimal(4,1)", "c3": "string"},
     )
-    df2 = wr.athena.read_sql_table(table=glue_table, database=glue_database)
+    df2 = wr.athena.read_sql_table(table=glue_table, database=glue_database, workgroup=athena_workgroup)
     assert df2.shape == (1, 4)
     assert df2["c0"].iloc[0] == Decimal((0, (1, 0, 0, 1), -1))
     assert df2["c1"].iloc[0] == Decimal((0, (1, 0, 0, 1), -1))
@@ -793,7 +826,7 @@ def test_splits():
     ]
 
 
-def test_to_parquet_nested_structs(glue_database, glue_table, path):
+def test_to_parquet_nested_structs(glue_database, glue_table, path, athena_workgroup):
     df = pd.DataFrame(
         {
             "c0": [1],
@@ -807,7 +840,9 @@ def test_to_parquet_nested_structs(glue_database, glue_table, path):
         database=glue_database,
         table=glue_table,
     )
-    df2 = wr.athena.read_sql_query(sql=f"SELECT * FROM {glue_table}", database=glue_database)
+    df2 = wr.athena.read_sql_query(
+        sql=f"SELECT * FROM {glue_table}", database=glue_database, workgroup=athena_workgroup
+    )
     assert df2.shape == (1, 2)
     wr.s3.to_parquet(
         df=df,
@@ -816,11 +851,13 @@ def test_to_parquet_nested_structs(glue_database, glue_table, path):
         database=glue_database,
         table=glue_table,
     )
-    df3 = wr.athena.read_sql_query(sql=f"SELECT * FROM {glue_table}", database=glue_database)
+    df3 = wr.athena.read_sql_query(
+        sql=f"SELECT * FROM {glue_table}", database=glue_database, workgroup=athena_workgroup
+    )
     assert df3.shape == (2, 2)
 
 
-def test_ignore_empty_files(glue_database, glue_table, path):
+def test_ignore_empty_files(glue_database, glue_table, path, athena_workgroup):
     df = pd.DataFrame({"c0": [0, 1], "c1": ["foo", "boo"]})
     bucket, directory = wr._utils.parse_path(path)
     wr.s3.to_parquet(
@@ -831,7 +868,9 @@ def test_ignore_empty_files(glue_database, glue_table, path):
         table=glue_table,
     )
     boto3.client("s3").put_object(Body=b"", Bucket=bucket, Key=f"{directory}to_be_ignored")
-    df2 = wr.athena.read_sql_query(sql=f"SELECT * FROM {glue_table}", database=glue_database)
+    df2 = wr.athena.read_sql_query(
+        sql=f"SELECT * FROM {glue_table}", database=glue_database, workgroup=athena_workgroup
+    )
     assert df2.shape == df.shape
     df3 = wr.s3.read_parquet_table(database=glue_database, table=glue_table)
     assert df3.shape == df.shape
@@ -867,14 +906,16 @@ def test_ignore_suffix(glue_database, glue_table, path):
     assert df2.shape == df.shape
 
 
-def test_athena_timestamp_overflow():
+def test_athena_timestamp_overflow(athena_workgroup):
     sql = "SELECT timestamp '2262-04-11 23:47:17.000' AS c0"
-    df1 = wr.athena.read_sql_query(sql, "default")
+    df1 = wr.athena.read_sql_query(sql, "default", workgroup=athena_workgroup)
 
     df_overflow = pd.DataFrame({"c0": [pd.Timestamp("1677-09-21 00:12:43.290448384")]})
     assert df_overflow.c0.values[0] == df1.c0.values[0]
 
-    df2 = wr.athena.read_sql_query(sql, "default", pyarrow_additional_kwargs={"timestamp_as_object": True})
+    df2 = wr.athena.read_sql_query(
+        sql, "default", pyarrow_additional_kwargs={"timestamp_as_object": True}, workgroup=athena_workgroup
+    )
 
     df_overflow_fix = pd.DataFrame({"c0": [datetime.datetime(2262, 4, 11, 23, 47, 17)]})
     df_overflow_fix.c0.values[0] == df2.c0.values[0]
@@ -882,7 +923,7 @@ def test_athena_timestamp_overflow():
 
 @pytest.mark.parametrize("file_format", ["ORC", "PARQUET", "AVRO", "JSON", "TEXTFILE"])
 @pytest.mark.parametrize("partitioned_by", [None, ["c1", "c2"]])
-def test_unload(path, glue_table, glue_database, file_format, partitioned_by):
+def test_unload(path, glue_table, glue_database, file_format, partitioned_by, athena_workgroup):
     df = pd.DataFrame({"c0": [0, 1, 2], "c1": [0, 1, 2], "c2": [0, 1, 2]})
     wr.s3.to_parquet(
         df,
@@ -897,12 +938,15 @@ def test_unload(path, glue_table, glue_database, file_format, partitioned_by):
         database=glue_database,
         file_format=file_format,
         partitioned_by=partitioned_by,
+        workgroup=athena_workgroup,
     )
     assert query_metadata is not None
 
 
 @pytest.mark.parametrize("file_format", [None, "PARQUET"])
-def test_read_sql_query_unload(path: str, glue_table: str, glue_database: str, file_format: str | None):
+def test_read_sql_query_unload(
+    path: str, glue_table: str, glue_database: str, file_format: str | None, athena_workgroup: str
+):
     df = pd.DataFrame({"c0": [0, 1, 2], "c1": [0, 1, 2], "c2": [0, 1, 2]})
     wr.s3.to_parquet(
         df,
@@ -918,5 +962,6 @@ def test_read_sql_query_unload(path: str, glue_table: str, glue_database: str, f
         ctas_approach=False,
         unload_approach=True,
         unload_parameters={"file_format": file_format},
+        workgroup=athena_workgroup,
     )
     assert df.shape == df_out.shape

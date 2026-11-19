@@ -16,7 +16,12 @@ import pytest
 
 import awswrangler as wr
 
-from ._utils import create_workgroup, extract_cloudformation_outputs, get_time_str_with_random_suffix, path_generator
+from ._utils import (
+    create_workgroup,
+    extract_cloudformation_outputs,
+    get_time_str_with_random_suffix,
+    path_generator,
+)
 
 
 @pytest.fixture(scope="session")
@@ -76,6 +81,23 @@ def loggroup(cloudformation_outputs):
         if len(results) >= 5:
             break
     yield loggroup_name
+
+
+@pytest.fixture(scope="session")
+def athena_workgroup(bucket):
+    """Workgroup with results in S3 and client-side settings allowed, used by default by the Athena tests.
+
+    Without it, queries run in the account's primary workgroup, whose configuration the tests don't control.
+    """
+    return create_workgroup(
+        wkg_name="aws_sdk_pandas_default",
+        config={
+            "ResultConfiguration": {"OutputLocation": f"s3://{bucket}/athena_workgroup_default/"},
+            "EnforceWorkGroupConfiguration": False,
+            "PublishCloudWatchMetricsEnabled": True,
+            "RequesterPaysEnabled": False,
+        },
+    )
 
 
 @pytest.fixture(scope="session")
