@@ -388,3 +388,20 @@ def test_struct_field_name_breakout_is_caught_at_ddl_emission():
 def test_validate_athena_ddl_type_rejects_structural_injection(type_str):
     with pytest.raises(InvalidArgumentValue):
         validate_athena_ddl_type("col", type_str)
+
+
+@pytest.mark.parametrize(
+    "dtype",
+    [
+        pa.list_(pa.int64()),
+        pa.struct([("a", pa.string())]),
+        pa.map_(pa.string(), pa.string()),
+        pa.map_(pa.string(), pa.list_(pa.int64())),
+    ],
+)
+def test_athena2redshift_nested_types_are_super(dtype):
+    # redshift.copy_from_files reads the Parquet/ORC schema as Athena types
+    # (pyarrow2athena) and converts them with athena2redshift, so nested types
+    # must map to SUPER just like pyarrow2redshift does for DataFrames.
+    assert _data_types.pyarrow2redshift(dtype, string_type="VARCHAR(256)") == "SUPER"
+    assert _data_types.athena2redshift(pyarrow2athena(dtype)) == "SUPER"
