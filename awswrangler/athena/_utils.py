@@ -681,6 +681,12 @@ def repair_table(
     >>> query_final_state = wr.athena.repair_table(table='...', database='...')
 
     """
+    wg_config = _get_workgroup_config(session=boto3_session, workgroup=workgroup)
+    if wg_config.duckdb:
+        raise exceptions.InvalidArgumentValue(
+            "MSCK REPAIR TABLE is not supported on Athena DuckDB. Add the partitions to the Glue Data Catalog, "
+            "e.g. with wr.catalog.add_parquet_partitions() or wr.catalog.add_csv_partitions()."
+        )
     query = f"MSCK REPAIR TABLE `{table}`;"
     if (database is not None) and (not database.startswith("`")):
         database = f"`{database}`"
@@ -720,7 +726,8 @@ def describe_table(
     """Show the list of columns, including partition columns: 'DESCRIBE table;'.
 
     Shows the list of columns, including partition columns, for the named column.
-    The result of this function will be equal to `wr.catalog.table`.
+    The result of this function will be equal to `wr.catalog.table`, except that on Athena DuckDB the column
+    types are DuckDB's (e.g. ``INTEGER`` rather than ``int``).
 
     Note
     ----
@@ -759,6 +766,18 @@ def describe_table(
     >>> df_table = wr.athena.describe_table(table='my_table', database='default')
 
     """
+    wg_config = _get_workgroup_config(session=boto3_session, workgroup=workgroup)
+    if wg_config.duckdb:
+        return _describe_duckdb_table(
+            table=table,
+            database=database or "default",
+            workgroup=workgroup,
+            s3_output=s3_output,
+            encryption=encryption,
+            kms_key=kms_key,
+            athena_query_wait_polling_delay=athena_query_wait_polling_delay,
+            boto3_session=boto3_session,
+        )
     query = f"DESCRIBE `{table}`;"
     if (database is not None) and (not database.startswith("`")):
         database = f"`{database}`"
@@ -783,6 +802,57 @@ def describe_table(
         s3_additional_kwargs=s3_additional_kwargs,
     )
     return _parse_describe_table(raw_result)
+
+
+def _describe_duckdb_table(
+    table: str,
+    database: str,
+    workgroup: str,
+    s3_output: str | None,
+    encryption: str | None,
+    kms_key: str | None,
+    athena_query_wait_polling_delay: float,
+    boto3_session: boto3.Session | None,
+) -> pd.DataFrame:
+    """Describe a table on Athena DuckDB, in the same format as on the Trino based engines.
+
+    Athena DuckDB's ``DESCRIBE`` returns DuckDB column types but no partition or comment information, which is
+    taken from the Glue Data Catalog instead.
+    """
+    query_id = _executions.start_query_execution(
+        sql=f"DESCRIBE {_quote_identifier(database)}.{_quote_identifier(table)}",
+        database=database,
+        s3_output=s3_output,
+        workgroup=workgroup,
+        encryption=encryption,
+        kms_key=kms_key,
+        boto3_session=boto3_session,
+    )
+    _executions.wait_query(
+        query_execution_id=query_id,
+        boto3_session=boto3_session,
+        athena_query_wait_polling_delay=athena_query_wait_polling_delay,
+    )
+    engine_column_types: dict[str | None, str | None] = {
+        column_name: column_type
+        for column_name, column_type, *_ in _get_query_result_rows(
+            query_execution_id=query_id, boto3_session=boto3_session
+        )
+    }
+    catalog_columns = catalog.table(database=database, table=table, boto3_session=boto3_session)
+    described = catalog_columns[catalog_columns["Column Name"].isin(engine_column_types)].copy()
+    described["Type"] = described["Column Name"].map(engine_column_types)
+    return described.reset_index(drop=True)
+
+
+def _get_query_result_rows(query_execution_id: str, boto3_session: boto3.Session | None) -> list[list[str | None]]:
+    """Read the rows of a (small) query result with ``GetQueryResults``, without the header row."""
+    client_athena = _utils.client(service_name="athena", session=boto3_session)
+    rows: list[list[str | None]] = []
+    for page in client_athena.get_paginator("get_query_results").paginate(QueryExecutionId=query_execution_id):
+        for row in page["ResultSet"]["Rows"]:
+            rows.append([cell.get("VarCharValue") for cell in row["Data"]])
+    return rows[1:]
 
 
 def _build_ctas_statement(
@@ -1259,6 +1329,12 @@ def show_create_table(
     >>> df_table = wr.athena.show_create_table(table='my_table', database='default')
 
     """
+    wg_config = _get_workgroup_config(session=boto3_session, workgroup=workgroup)
+    if wg_config.duckdb:
+        raise exceptions.InvalidArgumentValue(
+            "SHOW CREATE TABLE is not supported on Athena DuckDB. Use wr.athena.generate_create_query(), "
+            "which generates the statement from the Glue Data Catalog."
+        )
     query = f"SHOW CREATE TABLE `{table}`;"
     if (database is not None) and (not database.startswith("`")):
         database = f"`{database}`"
@@ -1341,6 +1417,9 @@ def generate_create_query(
     table_detail = client_glue.get_table(**_catalog_id(catalog_id=catalog_id, DatabaseName=database, Name=table))[
         "Table"
     ]
+    is_duckdb_view = table_detail.get("Parameters", {}).get("duckdb_view") == "true"
+    if table_detail["TableType"] == "VIRTUAL_VIEW" and is_duckdb_view:
+        return f"""CREATE OR REPLACE VIEW "{table}" AS \n{table_detail["ViewOriginalText"].strip()}"""
     if table_detail["TableType"] == "VIRTUAL_VIEW":
         glue_base64_query: str = table_detail["ViewOriginalText"].replace("/* Presto View: ", "").replace(" */", "")
         glue_query: str = json.loads(base64.b64decode(glue_base64_query))["originalSql"]
