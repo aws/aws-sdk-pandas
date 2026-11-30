@@ -946,7 +946,6 @@ def test_athena_create_ctas_with_params_and_execution_params_error(
         )
 
 
-@pytest.mark.skip_on_duckdb(reason="describe_table")
 def test_athena(path, glue_database, glue_table, kms_key, workgroup0, workgroup1, athena_workgroup, athena_engine):
     wr.s3.to_parquet(
         df=get_df(),
@@ -1718,7 +1717,6 @@ def test_parse_describe_table():
     assert parsed_df["Column Name"].to_list() == ["iint8", "iint16", "iint32", "par0", "par1"]
 
 
-@pytest.mark.skip_on_duckdb(reason="describe_table")
 def test_describe_table(path, glue_database, glue_table, athena_workgroup):
     wr.catalog.create_parquet_table(database=glue_database, table=glue_table, path=path, columns_types={"c0": "int"})
     assert wr.athena.describe_table(database=glue_database, table=glue_table, workgroup=athena_workgroup).shape == (
@@ -2278,8 +2276,7 @@ def test_get_query_results(path, glue_table, glue_database, athena_workgroup):
     assert pandas_equals(df_get_query_results_df_regular, df_regular)
 
 
-@pytest.mark.skip_on_duckdb(reason="views in generate_create_query")
-def test_athena_generate_create_query(path, glue_database, glue_table, athena_workgroup):
+def test_athena_generate_create_query(path, glue_database, glue_table, athena_workgroup, athena_engine):
     wr.catalog.delete_table_if_exists(database=glue_database, table=glue_table)
     wr.catalog.create_parquet_table(database=glue_database, table=glue_table, path=path, columns_types={"c0": "int"})
     query: str = wr.athena.generate_create_query(database=glue_database, table=glue_table)
@@ -2348,7 +2345,15 @@ def test_athena_generate_create_query(path, glue_database, glue_table, athena_wo
     )
     wr.athena.start_query_execution(sql=create_view, database=glue_database, wait=True, workgroup=athena_workgroup)
     query: str = wr.athena.generate_create_query(database=glue_database, table=glue_table)
-    assert query == create_view
+    view_query_as_stored_by_engine = {
+        "v3": create_view,
+        "duckdb": (
+            f"""CREATE OR REPLACE VIEW "{glue_table}" AS \n"""
+            """SELECT CAST("row"(1, "row"(2, "row"(3, '4'))) AS STRUCT(field0 BIGINT, field1 STRUCT(field2 BIGINT, """
+            """field3 STRUCT(field4 BIGINT, field5 VARCHAR)))) AS col0"""
+        ),
+    }[athena_engine]
+    assert query == view_query_as_stored_by_engine
 
 
 def test_get_query_execution(workgroup0: str, workgroup1: str):

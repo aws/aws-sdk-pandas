@@ -701,3 +701,29 @@ def test_get_data_manifest_reads_all_pages() -> None:
         QueryExecutionId="query-id", QueryResultType="DATA_MANIFEST"
     )
     assert paths == ["s3://bucket/t/a", "s3://bucket/t/b"]
+
+
+@pytest.mark.parametrize(
+    "function,suggestion",
+    [(wr.athena.show_create_table, "generate_create_query"), (wr.athena.repair_table, "add_parquet_partitions")],
+    ids=["show_create_table", "repair_table"],
+)
+def test_hive_statements_are_rejected_on_duckdb(function: Any, suggestion: str) -> None:
+    with patch.object(
+        _utils, "_get_workgroup_config", return_value=_wg_config(duckdb=True, managed=True)
+    ), pytest.raises(exceptions.InvalidArgumentValue, match=suggestion):
+        function(table="t", database="db", workgroup="wg")
+
+
+def test_generate_create_query_for_duckdb_view() -> None:
+    glue = MagicMock()
+    glue.get_table.return_value = {
+        "Table": {
+            "TableType": "VIRTUAL_VIEW",
+            "ViewOriginalText": "SELECT c0 FROM db.t ",
+            "Parameters": {"duckdb_view": "true", "duckdb_view_version": "1"},
+        }
+    }
+    with patch("awswrangler._utils.client", return_value=glue):
+        query = wr.athena.generate_create_query(table="v", database="db")
+    assert query == 'CREATE OR REPLACE VIEW "v" AS \nSELECT c0 FROM db.t'
