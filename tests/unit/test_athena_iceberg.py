@@ -9,6 +9,7 @@ import pytest
 
 import awswrangler as wr
 import awswrangler.pandas as pd
+from awswrangler.athena._utils import _WorkGroupConfig
 
 from .._utils import (
     assert_pandas_equals,
@@ -18,7 +19,7 @@ from .._utils import (
 
 logging.getLogger("awswrangler").setLevel(logging.DEBUG)
 
-pytestmark = [pytest.mark.distributed, pytest.mark.skip_on_duckdb(reason="Iceberg writes")]
+pytestmark = pytest.mark.distributed
 
 
 @pytest.mark.parametrize("partition_cols", [None, ["name"], ["name", "day(ts)"]])
@@ -1168,7 +1169,7 @@ def test_to_iceberg_uppercase_columns(
     )
 
     df_output = wr.athena.read_sql_query(
-        sql=f'SELECT ID, TS FROM "{glue_table}" ORDER BY ID',
+        sql=f'SELECT ID AS "ID", TS AS "TS" FROM "{glue_table}" ORDER BY ID',
         database=glue_database,
         ctas_approach=False,
         unload_approach=False,
@@ -1247,6 +1248,7 @@ def test_athena_to_iceberg_alter_schema(
     glue_database: str,
     glue_table: str,
     athena_workgroup: str,
+    athena_engine: str,
 ) -> None:
     df = pd.DataFrame(
         {
@@ -1268,8 +1270,12 @@ def test_athena_to_iceberg_alter_schema(
         workgroup=athena_workgroup,
     )
 
+    rename_column_sql = {
+        "v3": f"ALTER TABLE {glue_table} CHANGE COLUMN id new_id bigint",
+        "duckdb": f"ALTER TABLE {glue_table} RENAME COLUMN id TO new_id",
+    }[athena_engine]
     wr.athena.start_query_execution(
-        sql=f"ALTER TABLE {glue_table} CHANGE COLUMN id new_id bigint",
+        sql=rename_column_sql,
         database=glue_database,
         wait=True,
         workgroup=athena_workgroup,
@@ -1406,34 +1412,74 @@ def test_merge_iceberg_escapes_malicious_column_name() -> None:
     assert '"id") ;' not in sql
 
 
-def test_create_iceberg_table_escapes_ddl_identifiers() -> None:
-    """Table/column names spliced into CREATE TABLE DDL must be backtick-escaped."""
+@pytest.mark.parametrize(
+    "duckdb,name,expected_table,expected_column",
+    [
+        (False, "t`1", "CREATE TABLE IF NOT EXISTS `t``1`", "`c``0` bigint"),
+        (True, 't"1', 'CREATE TABLE IF NOT EXISTS "t""1"', '"c""0" BIGINT'),
+    ],
+    ids=["v3-backticks", "duckdb-double-quotes"],
+)
+def test_create_iceberg_table_escapes_ddl_identifiers(
+    duckdb: bool, name: str, expected_table: str, expected_column: str
+) -> None:
+    """Table/column names spliced into CREATE TABLE DDL must be escaped with the engine's identifier quotes."""
     from unittest import mock
 
     from awswrangler.athena import _write_iceberg
 
-    df = pd.DataFrame({"c`0": [1]})
+    column = name.replace("t", "c").replace("1", "0")
+    df = pd.DataFrame({column: [1]})
+    wg_config = _WorkGroupConfig(
+        enforced=False, s3_output=None, encryption=None, kms_key=None, managed_results=duckdb, duckdb=duckdb
+    )
 
     with mock.patch.object(
         _write_iceberg.catalog,
         "extract_athena_types",
-        return_value=({"c`0": "bigint"}, {}),
+        return_value=({column: "bigint"}, {}),
     ), mock.patch.object(_write_iceberg, "_start_query_execution", return_value="qid") as start, mock.patch.object(
         _write_iceberg, "wait_query"
     ):
         _write_iceberg._create_iceberg_table(
             df=df,
             database="db",
-            table="t`1",
+            table=name,
             path="s3://bucket/t/",
-            wg_config=mock.MagicMock(),
+            wg_config=wg_config,
             partition_cols=None,
             additional_table_properties=None,
         )
 
     sql = start.call_args.kwargs["sql"]
-    assert "CREATE TABLE IF NOT EXISTS `t``1`" in sql
-    assert "`c``0` bigint" in sql
+    assert expected_table in sql
+    assert expected_column in sql
+
+
+@pytest.mark.parametrize(
+    "athena_type,duckdb_type",
+    [
+        ("int", "INTEGER"),
+        ("string", "VARCHAR"),
+        ("array<int>", "INTEGER[]"),
+        ("struct<a:int,b:array<string>>", 'STRUCT("a" INTEGER, "b" VARCHAR[])'),
+        ("map<string,double>", "MAP(VARCHAR, DOUBLE)"),
+        ("decimal(10,2)", "DECIMAL(10, 2)"),
+        ("timestamp", "TIMESTAMP"),
+        ("timestamp with time zone", "TIMESTAMPTZ"),
+        ("binary", "BLOB"),
+    ],
+)
+def test_athena_type_to_duckdb(athena_type: str, duckdb_type: str) -> None:
+    from awswrangler.athena._write_iceberg import _athena_type_to_duckdb
+
+    assert _athena_type_to_duckdb("col", athena_type) == duckdb_type
+
+
+def test_normalize_duckdb_catalog_type() -> None:
+    from awswrangler.athena._write_iceberg import _normalize_duckdb_catalog_type
+
+    assert _normalize_duckdb_catalog_type("struct<a:list<tinyint>,b:varbyte>") == "struct<a:array<int>,b:binary>"
 
 
 def test_delete_from_iceberg_overwrite_escapes_table() -> None:

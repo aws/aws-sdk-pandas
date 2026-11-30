@@ -1000,9 +1000,10 @@ def test_create_iceberg_table_escapes_single_quotes_in_columns_comments() -> Non
         captured.append(sql)
         return "qid"
 
+    from awswrangler.athena._utils import _WorkGroupConfig
+
     df = pd.DataFrame({"id": pd.Series(dtype="int64"), "user_name": pd.Series(dtype="string")})
-    wg_config = mock.MagicMock()
-    wg_config.enforce_workgroup_location = False
+    wg_config = _WorkGroupConfig(enforced=False, s3_output=None, encryption=None, kms_key=None, managed_results=False)
 
     with mock.patch.object(_write_iceberg, "_start_query_execution", side_effect=fake_start), mock.patch.object(
         _write_iceberg, "wait_query"
