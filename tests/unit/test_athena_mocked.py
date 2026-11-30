@@ -13,6 +13,7 @@ import pandas as pd
 import pyarrow as pa
 import pytest
 
+import awswrangler as wr
 from awswrangler import exceptions
 from awswrangler.athena import _read, _result_stream, _utils
 
@@ -208,6 +209,74 @@ def test_get_workgroup_config_without_workgroup_requires_get_work_group_permissi
     error = botocore.exceptions.ClientError({"Error": {"Code": "AccessDeniedException"}}, "GetWorkGroup")
     with patch.object(_utils, "get_work_group", side_effect=error), pytest.raises(botocore.exceptions.ClientError):
         _utils._get_workgroup_config(workgroup=None)
+
+
+def test_build_duckdb_ctas_sql() -> None:
+    sql = _utils._build_duckdb_ctas_sql(
+        sql="SELECT 1 AS i, 'a' AS s",
+        fully_qualified_name='"db"."t"',
+        location="s3://bucket/path/t/",
+        storage_format="parquet",
+        write_compression="zstd",
+        partitioning_info=["s"],
+        bucketing_info=None,
+        field_delimiter=None,
+        schema_only=True,
+    )
+    assert sql == (
+        'CREATE TABLE "db"."t"\n'
+        'PARTITIONED BY ("s")\n'
+        "WITH (\n"
+        "    type = 'HIVE',\n"
+        "    location = 's3://bucket/path/t/',\n"
+        "    format = 'PARQUET',\n"
+        "    write_compression = 'ZSTD'\n"
+        ")\n"
+        "AS SELECT 1 AS i, 'a' AS s\n"
+        "WITH NO DATA"
+    )
+
+
+def test_build_duckdb_ctas_sql_rejects_bucketing() -> None:
+    with pytest.raises(exceptions.InvalidArgumentCombination):
+        _utils._build_duckdb_ctas_sql(
+            sql="SELECT 1 AS i",
+            fully_qualified_name='"db"."t"',
+            location="s3://bucket/t/",
+            storage_format=None,
+            write_compression=None,
+            partitioning_info=None,
+            bucketing_info=(["i"], 2),
+            field_delimiter=None,
+            schema_only=False,
+        )
+
+
+@pytest.mark.parametrize(
+    "kwargs,expected",
+    [
+        ({}, "COPY (SELECT 1) TO 's3://b/p/' (FORMAT parquet, PER_THREAD_OUTPUT true)"),
+        (
+            {"compression": "ZSTD", "partitioned_by": ["a", 'we"ird']},
+            'COPY (SELECT 1) TO \'s3://b/p/\' (FORMAT parquet, COMPRESSION zstd, PARTITION_BY ("a", "we""ird"))',
+        ),
+        (
+            {"file_format": "CSV", "field_delimiter": "'"},
+            "COPY (SELECT 1) TO 's3://b/p/' (FORMAT csv, DELIMITER '''', PER_THREAD_OUTPUT true)",
+        ),
+    ],
+)
+def test_build_duckdb_copy_sql(kwargs: dict[str, Any], expected: str) -> None:
+    args: dict[str, Any] = {
+        "sql": "SELECT 1",
+        "path": "s3://b/p/",
+        "file_format": "PARQUET",
+        "compression": None,
+        "field_delimiter": None,
+        "partitioned_by": None,
+    }
+    args.update(kwargs)
+    assert _read._build_duckdb_copy_sql(**args) == expected
 
 
 def _duckdb_extension_batch() -> pa.RecordBatch:
@@ -474,11 +543,8 @@ def test_unload_approach_reads_parquet_in_batches_with_chunksize_true() -> None:
     assert unload.call_args.kwargs["chunksize"] is True
 
 
-@pytest.mark.parametrize("managed", [True, False], ids=["managed-results", "s3-results"])
 @pytest.mark.parametrize("ctas_approach,unload_approach", [(True, False), (False, True), (False, False)])
-def test_duckdb_managed_results_always_use_regular_path(
-    managed: bool, ctas_approach: bool, unload_approach: bool
-) -> None:
+def test_duckdb_managed_results_always_use_regular_path(ctas_approach: bool, unload_approach: bool) -> None:
     with patch.object(
         _read, "_resolve_query_without_cache_regular", return_value=pd.DataFrame()
     ) as regular, patch.object(_read, "_resolve_query_without_cache_ctas") as ctas, patch.object(
@@ -486,7 +552,7 @@ def test_duckdb_managed_results_always_use_regular_path(
     ) as unload, warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter("always")
         _resolve(
-            wg_config=_wg_config(duckdb=True, managed=managed),
+            wg_config=_wg_config(duckdb=True, managed=True),
             ctas_approach=ctas_approach,
             unload_approach=unload_approach,
         )
@@ -494,6 +560,43 @@ def test_duckdb_managed_results_always_use_regular_path(
     ctas.assert_not_called()
     unload.assert_not_called()
     assert any("unload_approach" in str(w.message) for w in caught) is unload_approach
+
+
+def test_duckdb_s3_results_keep_ctas_approach() -> None:
+    with patch.object(_read, "_resolve_query_without_cache_ctas", return_value=pd.DataFrame()) as ctas, patch.object(
+        _read.catalog, "delete_table_if_exists"
+    ):
+        _resolve(wg_config=_wg_config(duckdb=True, managed=False), ctas_approach=True)
+    ctas.assert_called_once()
+
+
+def test_fetch_parquet_result_uses_data_paths() -> None:
+    meta = _metadata(_payload(_DUCKDB, managed=False))._replace(data_paths=["s3://bucket/t/file.parquet"])
+    with patch.object(_read.s3, "read_parquet", return_value=pd.DataFrame({"i": [1]})) as read_parquet, patch.object(
+        _read, "_get_data_manifest"
+    ) as data_manifest:
+        df = _read._fetch_parquet_result(
+            query_metadata=meta,
+            keep_files=True,
+            categories=None,
+            chunksize=None,
+            use_threads=False,
+            boto3_session=None,
+            s3_additional_kwargs=None,
+        )
+    data_manifest.assert_not_called()
+    assert read_parquet.call_args.kwargs["path"] == ["s3://bucket/t/file.parquet"]
+    assert df["i"].tolist() == [1]
+
+
+def test_get_query_results_rejects_duckdb_copy() -> None:
+    payload = _payload(_DUCKDB, managed=False, SubstatementType="COPY_TO", Query="COPY (SELECT 1) TO 's3://b/p/'")
+    client = MagicMock()
+    client.get_query_execution.return_value = {"QueryExecution": payload}
+    with patch("awswrangler._utils.client", return_value=client), patch.object(
+        _read, "_get_query_metadata", return_value=_metadata(payload)
+    ), pytest.raises(exceptions.UndetectedType):
+        wr.athena.get_query_results(query_execution_id="query-id")
 
 
 @pytest.mark.parametrize(
