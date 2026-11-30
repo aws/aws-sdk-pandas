@@ -164,7 +164,12 @@ def _fetch_parquet_result(
     ret: pd.DataFrame | Iterator[pd.DataFrame]
     chunked: bool | int = False if chunksize is None else chunksize
     _logger.debug("Chunked: %s", chunked)
-    paths = _get_data_manifest(query_execution_id=query_metadata.execution_id, boto3_session=boto3_session)
+    paths: list[str]
+    has_data_paths = query_metadata.data_paths is not None
+    if has_data_paths:
+        paths = cast(list[str], query_metadata.data_paths)
+    else:
+        paths = _get_data_manifest(query_execution_id=query_metadata.execution_id, boto3_session=boto3_session)
     manifest_files: list[str] = []
     if query_metadata.manifest_location is not None:
         manifest_path: str = query_metadata.manifest_location
@@ -748,14 +753,15 @@ def _resolve_query_without_cache(  # noqa: PLR0913, PLR0917
 
     Usually called by `read_sql_query` when using cache is not possible.
     """
-    if wg_config.duckdb:
+    if wg_config.duckdb and wg_config.managed_results:
         if unload_approach:
             warnings.warn(
-                "unload_approach=True is ignored on Athena DuckDB workgroups.",
+                "unload_approach=True is ignored on Athena DuckDB workgroups with managed query results, "
+                "results are read with the GetQueryResultStream API instead.",
                 UserWarning,
                 stacklevel=4,
             )
-        _logger.debug("Athena DuckDB workgroup, ignoring ctas_approach/unload_approach")
+        _logger.debug("Athena DuckDB workgroup with managed query results, ignoring ctas_approach/unload_approach")
         ctas_approach = False
         unload_approach = False
     if ctas_approach is True:
@@ -862,19 +868,33 @@ def _unload(
     s3_output = s3_output[:-1] if s3_output[-1] == "/" else s3_output
     # Athena does not enforce a Query Result Location for UNLOAD. Thus, the workgroup output location
     # is only used if no path is supplied.
-    if not path:
-        path = s3_output
+    has_manifest = not wg_config.duckdb
+    if has_manifest:
+        path = path or s3_output
+    elif path:
+        path = path if path.endswith("/") else f"{path}/"
+    else:
+        path = f"{s3_output}/{uuid.uuid4().hex}/"
 
-    # Set UNLOAD parameters
-    unload_parameters = f"  format='{file_format}'"
-    if compression:
-        unload_parameters += f"  , compression='{compression}'"
-    if field_delimiter:
-        unload_parameters += f"  , field_delimiter='{field_delimiter}'"
-    if partitioned_by:
-        unload_parameters += f"  , partitioned_by=ARRAY{partitioned_by}"
+    if wg_config.duckdb:
+        sql = _build_duckdb_copy_sql(
+            sql=sql,
+            path=path,
+            file_format=file_format,
+            compression=compression,
+            field_delimiter=field_delimiter,
+            partitioned_by=partitioned_by,
+        )
+    else:
+        unload_parameters = f"  format='{file_format}'"
+        if compression:
+            unload_parameters += f"  , compression='{compression}'"
+        if field_delimiter:
+            unload_parameters += f"  , field_delimiter='{field_delimiter}'"
+        if partitioned_by:
+            unload_parameters += f"  , partitioned_by=ARRAY{partitioned_by}"
 
-    sql = f"UNLOAD ({sql}) TO '{path}' WITH ({unload_parameters})"
+        sql = f"UNLOAD ({sql}) TO '{path}' WITH ({unload_parameters})"
     _logger.debug("Executing unload query: %s", sql)
     try:
         query_id: str = _start_query_execution(
@@ -919,7 +939,45 @@ def _unload(
                 "(E.g. 'SELECT CAST(NULL AS INTEGER) AS MY_COL, ...')"
             )
         raise ex
+    if not has_manifest:
+        data_paths = _list_data_files(path=path, query_execution_id=query_id, boto3_session=boto3_session)
+        query_metadata = query_metadata._replace(data_paths=data_paths)
     return query_metadata
+
+
+def _list_data_files(path: str, query_execution_id: str, boto3_session: boto3.Session | None) -> list[str]:
+    """List the files a query wrote to ``path``, excluding the query's own result files."""
+    data_files: list[str] = []
+    for file_path in s3.list_objects(path=path, boto3_session=boto3_session):
+        is_query_result_file = file_path.rsplit("/", 1)[-1].startswith(query_execution_id)
+        if not is_query_result_file:
+            data_files.append(file_path)
+    return data_files
+
+
+def _build_duckdb_copy_sql(
+    sql: str,
+    path: str,
+    file_format: str,
+    compression: str | None,
+    field_delimiter: str | None,
+    partitioned_by: list[str] | None,
+) -> str:
+    """Build an Athena DuckDB ``COPY (query) TO 'path'`` statement."""
+    options: list[str] = [f"FORMAT {file_format.lower()}"]
+    if compression:
+        options.append(f"COMPRESSION {compression.lower()}")
+    if field_delimiter:
+        escaped_delimiter = field_delimiter.replace("'", "''")
+        options.append(f"DELIMITER '{escaped_delimiter}'")
+    if partitioned_by:
+        quoted = ", ".join('"' + c.replace('"', '""') + '"' for c in partitioned_by)
+        options.append(f"PARTITION_BY ({quoted})")
+    else:
+        # write multiple files to enable parallel reading
+        options.append("PER_THREAD_OUTPUT true")
+    escaped_path = path.replace("'", "''")
+    return f"COPY ({sql}) TO '{escaped_path}' ({', '.join(options)})"
 
 
 @apply_configs
@@ -999,6 +1057,12 @@ def get_query_results(
     query_info = client_athena.get_query_execution(QueryExecutionId=query_execution_id)["QueryExecution"]
     _logger.debug("Query info:\n%s", query_info)
     statement_type: str | None = query_info.get("StatementType")
+    is_duckdb_copy = _is_duckdb_query_execution(query_info) and query_info.get("SubstatementType") == "COPY_TO"
+    if is_duckdb_copy:
+        raise exceptions.UndetectedType(
+            "Unable to get results for COPY queries on Athena DuckDB, which don't write a data manifest. "
+            "Read the written files instead."
+        )
     if (statement_type == "DDL" and query_info["Query"].startswith("CREATE TABLE")) or (
         statement_type == "DML" and query_info["Query"].startswith("UNLOAD")
     ):
@@ -1073,11 +1137,13 @@ def read_sql_query(
     **Athena DuckDB**
 
     The engine is detected twice. Before the query runs, the workgroup configuration decides whether
-    ``ctas_approach`` and ``unload_approach`` can be used; on Athena DuckDB workgroups they are ignored. After the
-    query has run, the engine and result configuration of the query execution decide how its results are read.
-    Results of queries that ran on Athena DuckDB with managed query results, including cached results, are streamed
-    as Apache Arrow with the ``GetQueryResultStream`` API, which requires the ``athena:GetQueryResultStream`` IAM
-    permission.
+    ``ctas_approach`` and ``unload_approach`` can be used. On Athena DuckDB workgroups with managed query results
+    they are ignored. On Athena DuckDB workgroups that store results in Amazon S3 the three approaches below are
+    available, with UNLOAD implemented using ``COPY ... TO``; the target locations of CTAS and COPY must be empty,
+    and bucketing is not supported. After the query has run, the engine and result configuration of the query
+    execution decide how its results are read. Results of queries that ran on Athena DuckDB with managed query
+    results, including cached results, are streamed as Apache Arrow with the ``GetQueryResultStream`` API, which
+    requires the ``athena:GetQueryResultStream`` IAM permission.
 
     **There are three approaches available through ctas_approach and unload_approach parameters:**
 
@@ -1443,11 +1509,13 @@ def read_sql_table(
     **Athena DuckDB**
 
     The engine is detected twice. Before the query runs, the workgroup configuration decides whether
-    ``ctas_approach`` and ``unload_approach`` can be used; on Athena DuckDB workgroups they are ignored. After the
-    query has run, the engine and result configuration of the query execution decide how its results are read.
-    Results of queries that ran on Athena DuckDB with managed query results, including cached results, are streamed
-    as Apache Arrow with the ``GetQueryResultStream`` API, which requires the ``athena:GetQueryResultStream`` IAM
-    permission.
+    ``ctas_approach`` and ``unload_approach`` can be used. On Athena DuckDB workgroups with managed query results
+    they are ignored. On Athena DuckDB workgroups that store results in Amazon S3 the three approaches below are
+    available, with UNLOAD implemented using ``COPY ... TO``; the target locations of CTAS and COPY must be empty,
+    and bucketing is not supported. After the query has run, the engine and result configuration of the query
+    execution decide how its results are read. Results of queries that ran on Athena DuckDB with managed query
+    results, including cached results, are streamed as Apache Arrow with the ``GetQueryResultStream`` API, which
+    requires the ``athena:GetQueryResultStream`` IAM permission.
 
     **There are three approaches available through ctas_approach and unload_approach parameters:**
 
@@ -1678,6 +1746,8 @@ def unload(
     """Write query results from a SELECT statement to the specified data format using UNLOAD.
 
     https://docs.aws.amazon.com/athena/latest/ug/unload.html
+
+    On Athena DuckDB workgroups, ``COPY (sql) TO 'path'`` is used instead of UNLOAD and ``path`` must be empty.
 
     Parameters
     ----------
