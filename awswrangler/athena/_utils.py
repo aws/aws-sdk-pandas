@@ -33,6 +33,7 @@ from awswrangler.catalog._utils import _catalog_id
 
 from . import _executions
 from ._cache import _cache_manager, _LocalMetadataCacheManager
+from ._engine import _is_duckdb_engine
 
 if TYPE_CHECKING:
     from mypy_boto3_athena.type_defs import QueryExecutionTypeDef
@@ -64,6 +65,18 @@ class _WorkGroupConfig(NamedTuple):
     encryption: str | None
     kms_key: str | None
     managed_results: bool
+    duckdb: bool = False
+
+
+def _is_duckdb_query_execution(query_execution: Any) -> bool:
+    """Return True if a ``QueryExecution`` payload ran on the Athena DuckDB engine."""
+    return _is_duckdb_engine(query_execution.get("EngineVersion"))
+
+
+def _has_managed_query_results(query_execution: Any) -> bool:
+    """Return True if a ``QueryExecution`` payload stored its results in Athena managed storage."""
+    managed_config = query_execution.get("ManagedQueryResultsConfiguration") or {}
+    return bool(managed_config.get("Enabled", False))
 
 
 def _get_s3_output(
@@ -137,6 +150,10 @@ def _start_query_execution(
         args["ExecutionParameters"] = execution_params
 
     if result_reuse_configuration:
+        if wg_config.duckdb:
+            raise exceptions.InvalidArgumentCombination(
+                "Using `result_reuse_configuration` is not supported on Athena DuckDB workgroups."
+            )
         if wg_config.managed_results:
             raise exceptions.InvalidArgumentCombination(
                 "Using `result_reuse_configuration` is not supported with managed query results workgroups."
@@ -156,33 +173,51 @@ def _start_query_execution(
     return response["QueryExecutionId"]
 
 
-def _get_workgroup_config(session: boto3.Session | None = None, workgroup: str = "primary") -> _WorkGroupConfig:
+def _get_workgroup_config(session: boto3.Session | None = None, workgroup: str | None = "primary") -> _WorkGroupConfig:
     enforced: bool
     wg_s3_output: str | None
     wg_encryption: str | None
     wg_kms_key: str | None
     wg_managed_results: bool
+    wg_duckdb: bool
 
-    enforced, wg_s3_output, wg_encryption, wg_kms_key, wg_managed_results = False, None, None, None, False
+    enforced, wg_s3_output, wg_encryption, wg_kms_key, wg_managed_results, wg_duckdb = (
+        False,
+        None,
+        None,
+        None,
+        False,
+        False,
+    )
+    res: dict[str, Any] | None = None
     if workgroup is not None:
         res = get_work_group(workgroup=workgroup, boto3_session=session)
-        enforced = res["WorkGroup"]["Configuration"]["EnforceWorkGroupConfiguration"]
-        config: dict[str, Any] = res["WorkGroup"]["Configuration"].get("ResultConfiguration")
+    else:
+        primary_workgroup = get_work_group(workgroup="primary", boto3_session=session)
+        primary_is_duckdb = _is_duckdb_engine(
+            primary_workgroup["WorkGroup"].get("Configuration", {}).get("EngineVersion")
+        )
+        if primary_is_duckdb:
+            res = primary_workgroup
+    if res is not None:
+        wg_configuration: dict[str, Any] = res["WorkGroup"].get("Configuration", {})
+        enforced = wg_configuration.get("EnforceWorkGroupConfiguration", False)
+        config: dict[str, Any] | None = wg_configuration.get("ResultConfiguration")
         if config is not None:
             wg_s3_output = config.get("OutputLocation")
             encrypt_config: dict[str, str] | None = config.get("EncryptionConfiguration")
             wg_encryption = None if encrypt_config is None else encrypt_config.get("EncryptionOption")
             wg_kms_key = None if encrypt_config is None else encrypt_config.get("KmsKey")
-        managed_config: dict[str, Any] | None = res["WorkGroup"]["Configuration"].get(
-            "ManagedQueryResultsConfiguration"
-        )
+        managed_config: dict[str, Any] | None = wg_configuration.get("ManagedQueryResultsConfiguration")
         wg_managed_results = managed_config is not None and managed_config.get("Enabled", False)
+        wg_duckdb = _is_duckdb_engine(wg_configuration.get("EngineVersion"))
     wg_config: _WorkGroupConfig = _WorkGroupConfig(
         enforced=enforced,
         s3_output=wg_s3_output,
         encryption=wg_encryption,
         kms_key=wg_kms_key,
         managed_results=wg_managed_results,
+        duckdb=wg_duckdb,
     )
     _logger.debug("Workgroup config:\n%s", wg_config)
     return wg_config
