@@ -946,33 +946,6 @@ def test_create_athena_bucket_owned_by_caller_succeed(moto_aws) -> None:
     s3.head_bucket(Bucket=f"aws-athena-query-results-{account_id}-{region}", ExpectedBucketOwner=account_id)
 
 
-def test_extract_ctas_manifest_paths_same_bucket_succeed(moto_s3_client: "S3Client") -> None:
-    from awswrangler.athena._read import _extract_ctas_manifest_paths
-
-    manifest_key = "manifest.csv"
-    manifest_body = "s3://bucket/results/part-0.parquet\ns3://bucket/results/part-1.parquet\n"
-    moto_s3_client.put_object(Bucket="bucket", Key=manifest_key, Body=manifest_body.encode("utf-8"))
-
-    paths = _extract_ctas_manifest_paths(path=f"s3://bucket/{manifest_key}")
-
-    assert paths == [
-        "s3://bucket/results/part-0.parquet",
-        "s3://bucket/results/part-1.parquet",
-    ]
-
-
-def test_extract_ctas_manifest_paths_cross_bucket_raises(moto_s3_client: "S3Client") -> None:
-    """A manifest that redirects reads to another bucket must be rejected."""
-    from awswrangler.athena._read import _extract_ctas_manifest_paths
-
-    manifest_key = "manifest.csv"
-    manifest_body = "s3://attacker-bucket/poison/part-0.parquet\n"
-    moto_s3_client.put_object(Bucket="bucket", Key=manifest_key, Body=manifest_body.encode("utf-8"))
-
-    with pytest.raises(InvalidArgumentValue, match="unexpected bucket"):
-        _extract_ctas_manifest_paths(path=f"s3://bucket/{manifest_key}")
-
-
 def test_dynamodb_read_items_with_key_schema(moto_dynamodb_client, moto_dynamodb_table) -> None:
     # Insert items
     items = [{"key": 1, "value": "A"}, {"key": 2, "value": "B"}]

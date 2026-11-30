@@ -140,6 +140,44 @@ def test_read_sql_query_managed_results(glue_database, workgroup_managed):
     assert df.query_metadata.get("ResultConfiguration", {}).get("OutputLocation") is None
 
 
+@pytest.mark.parametrize(
+    "ctas_approach,unload_approach,sql,expected",
+    [
+        (True, False, "SELECT 1 AS c", [1]),
+        (True, False, "SELECT 1 AS c WHERE false", []),
+        (False, True, "SELECT 1 AS c", [1]),
+    ],
+    ids=["ctas", "ctas-empty", "unload"],
+)
+def test_read_sql_query_managed_results_ctas_and_unload(
+    glue_database, workgroup_managed, path, ctas_approach, unload_approach, sql, expected
+):
+    df = wr.athena.read_sql_query(
+        sql=sql,
+        database=glue_database,
+        workgroup=workgroup_managed,
+        ctas_approach=ctas_approach,
+        unload_approach=unload_approach,
+        s3_output=path,
+        keep_files=False,
+    )
+    assert df["c"].tolist() == expected
+    assert wr.s3.list_objects(path) == []
+
+
+def test_get_query_results_managed_results_ctas(glue_database, glue_ctas_database, workgroup_managed, path):
+    ctas = wr.athena.create_ctas_table(
+        sql="SELECT 1 AS c",
+        database=glue_database,
+        ctas_database=glue_ctas_database,
+        s3_output=path,
+        wait=True,
+        workgroup=workgroup_managed,
+    )
+    df = wr.athena.get_query_results(query_execution_id=ctas["ctas_query_metadata"].execution_id)
+    assert df["c"].tolist() == [1]
+
+
 def test_read_sql_query_managed_results_chunked(glue_database, workgroup_managed):
     chunks = list(
         wr.athena.read_sql_query(

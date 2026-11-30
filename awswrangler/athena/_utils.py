@@ -465,6 +465,18 @@ def get_query_columns_types(query_execution_id: str, boto3_session: boto3.Sessio
     )
 
 
+def _get_data_manifest(query_execution_id: str, boto3_session: boto3.Session | None = None) -> list[str]:
+    """Get the S3 paths of the files written by a CTAS or UNLOAD query, from its data manifest.
+
+    The manifest is read with ``GetQueryResults``, as in workgroups with managed query results it isn't written to S3.
+    """
+    client_athena = _utils.client(service_name="athena", session=boto3_session)
+    pages = client_athena.get_paginator("get_query_results").paginate(
+        QueryExecutionId=query_execution_id, QueryResultType="DATA_MANIFEST"
+    )
+    return [row["Data"][0]["VarCharValue"] for page in pages for row in page["ResultSet"]["Rows"]]
+
+
 def create_athena_bucket(boto3_session: boto3.Session | None = None) -> str:
     """Create the default Athena bucket if it doesn't exist.
 
@@ -689,6 +701,54 @@ def describe_table(
     return _parse_describe_table(raw_result)
 
 
+def _build_ctas_sql(
+    sql: str,
+    fully_qualified_name: str,
+    s3_output: str,
+    ctas_table: str,
+    include_external_location: bool,
+    storage_format: str | None,
+    write_compression: str | None,
+    partitioning_info: list[str] | None,
+    bucketing_info: typing.BucketingInfoTuple | None,
+    field_delimiter: str | None,
+    schema_only: bool,
+) -> str:
+    """Build a CTAS statement."""
+    external_location_str: str = (
+        f"    external_location = '{s3_output}/{ctas_table}',\n" if include_external_location and s3_output else ""
+    )
+
+    # At least one property must be specified within `WITH()` in the query. We default to `PARQUET` for `storage_format`
+    storage_format_str: str = f"""    format = '{storage_format.upper() if storage_format else "PARQUET"}'"""
+    write_compression_str: str = (
+        f"    write_compression = '{write_compression.upper()}',\n" if write_compression else ""
+    )
+    partitioning_str: str = f"    partitioned_by = ARRAY{partitioning_info},\n" if partitioning_info else ""
+    bucketing_str: str = (
+        f"    bucketed_by = ARRAY{bucketing_info[0]},\n    bucket_count = {bucketing_info[1]},\n"
+        if bucketing_info
+        else ""
+    )
+    field_delimiter_str: str = f"    field_delimiter = '{field_delimiter}',\n" if field_delimiter else ""
+    schema_only_str: str = "\nWITH NO DATA" if schema_only else ""
+
+    ctas_sql = (
+        f"CREATE TABLE {fully_qualified_name}\n"
+        f"WITH(\n"
+        f"{external_location_str}"
+        f"{partitioning_str}"
+        f"{bucketing_str}"
+        f"{field_delimiter_str}"
+        f"{write_compression_str}"
+        f"{storage_format_str}"
+        f")\n"
+        f"AS {sql}"
+        f"{schema_only_str}"
+    )
+    return ctas_sql
+
+
 @apply_configs
 def create_ctas_table(
     sql: str,
@@ -845,37 +905,19 @@ def create_ctas_table(
     wg_config: _WorkGroupConfig = _get_workgroup_config(session=boto3_session, workgroup=workgroup)
     s3_output = _get_s3_output(s3_output=s3_output, wg_config=wg_config, boto3_session=boto3_session)
     s3_output = s3_output[:-1] if s3_output[-1] == "/" else s3_output
-    # If the workgroup enforces an external location, then it overrides the user supplied argument
-    external_location_str: str = (
-        f"    external_location = '{s3_output}/{ctas_table}',\n" if (not wg_config.enforced) and (s3_output) else ""
-    )
-
-    # At least one property must be specified within `WITH()` in the query. We default to `PARQUET` for `storage_format`
-    storage_format_str: str = f"""    format = '{storage_format.upper() if storage_format else "PARQUET"}'"""
-    write_compression_str: str = (
-        f"    write_compression = '{write_compression.upper()}',\n" if write_compression else ""
-    )
-    partitioning_str: str = f"    partitioned_by = ARRAY{partitioning_info},\n" if partitioning_info else ""
-    bucketing_str: str = (
-        f"    bucketed_by = ARRAY{bucketing_info[0]},\n    bucket_count = {bucketing_info[1]},\n"
-        if bucketing_info
-        else ""
-    )
-    field_delimiter_str: str = f"    field_delimiter = '{field_delimiter}',\n" if field_delimiter else ""
-    schema_only_str: str = "\nWITH NO DATA" if schema_only else ""
-
-    ctas_sql = (
-        f"CREATE TABLE {fully_qualified_name}\n"
-        f"WITH(\n"
-        f"{external_location_str}"
-        f"{partitioning_str}"
-        f"{bucketing_str}"
-        f"{field_delimiter_str}"
-        f"{write_compression_str}"
-        f"{storage_format_str}"
-        f")\n"
-        f"AS {sql}"
-        f"{schema_only_str}"
+    workgroup_sets_table_location = wg_config.enforced and not wg_config.managed_results
+    ctas_sql = _build_ctas_sql(
+        sql=sql,
+        fully_qualified_name=fully_qualified_name,
+        s3_output=s3_output,
+        ctas_table=ctas_table,
+        include_external_location=not workgroup_sets_table_location,
+        storage_format=storage_format,
+        write_compression=write_compression,
+        partitioning_info=partitioning_info,
+        bucketing_info=bucketing_info,
+        field_delimiter=field_delimiter,
+        schema_only=schema_only,
     )
     _logger.debug("ctas sql: %s", ctas_sql)
 
