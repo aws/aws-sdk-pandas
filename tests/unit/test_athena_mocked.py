@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import io
+import uuid
 import warnings
 from datetime import datetime, timezone
 from decimal import Decimal
@@ -12,7 +14,7 @@ import pyarrow as pa
 import pytest
 
 from awswrangler import exceptions
-from awswrangler.athena import _read, _utils
+from awswrangler.athena import _read, _result_stream, _utils
 from awswrangler.athena._engine import _is_duckdb_engine
 
 _DUCKDB = {"SelectedEngineVersion": "DuckDB", "EffectiveEngineVersion": "DuckDB"}
@@ -52,6 +54,26 @@ def _metadata(payload: dict[str, Any], manifest_location: str | None = None) -> 
         manifest_location=manifest_location,
         raw_payload=payload,  # type: ignore[arg-type]
     )
+
+
+def _ipc_stream(batches: list[pa.RecordBatch], schema: pa.Schema) -> io.BytesIO:
+    sink = io.BytesIO()
+    with pa.ipc.new_stream(sink, schema) as writer:
+        for batch in batches:
+            writer.write_batch(batch)
+    sink.seek(0)
+    return sink
+
+
+class _FakeAthenaClient:
+    def __init__(self, body: io.BytesIO, content_type: str = "application/vnd.apache.arrow.stream") -> None:
+        self.body = body
+        self.content_type = content_type
+        self.calls: list[str] = []
+
+    def get_query_result_stream(self, QueryExecutionId: str) -> dict[str, Any]:
+        self.calls.append(QueryExecutionId)
+        return {"Body": self.body, "ContentType": self.content_type}
 
 
 _V3_S3_RESULTS_PAYLOAD = _payload(_V3, managed=False)
@@ -187,6 +209,171 @@ def test_get_workgroup_config_without_workgroup_requires_get_work_group_permissi
     error = botocore.exceptions.ClientError({"Error": {"Code": "AccessDeniedException"}}, "GetWorkGroup")
     with patch.object(_utils, "get_work_group", side_effect=error), pytest.raises(botocore.exceptions.ClientError):
         _utils._get_workgroup_config(workgroup=None)
+
+
+def _duckdb_extension_batch() -> pa.RecordBatch:
+    bools = pa.ExtensionArray.from_storage(pa.bool8(), pa.array([1, 0, None], pa.int8()))
+    uuids = pa.ExtensionArray.from_storage(
+        pa.uuid(), pa.array([uuid.UUID(int=1).bytes, None, uuid.UUID(int=2).bytes], pa.binary(16))
+    )
+    hugeints = pa.ExtensionArray.from_storage(
+        pa.opaque(pa.binary(16), "hugeint", "DuckDB"),
+        pa.array([(-5).to_bytes(16, "little", signed=True), None, (2**100).to_bytes(16, "little")], pa.binary(16)),
+    )
+    nested_bools = pa.ListArray.from_arrays(
+        pa.array([0, 2, 2, 3], pa.int32()),
+        pa.ExtensionArray.from_storage(pa.bool8(), pa.array([1, 0, 1], pa.int8())),
+        mask=pa.array([False, True, False]),
+    )
+    struct = pa.StructArray.from_arrays([bools], names=["x"])
+    return pa.RecordBatch.from_arrays(
+        [bools, uuids, hugeints, nested_bools, struct, pa.array([1, 2, 3])],
+        names=["b", "u", "h", "lb", "st", "i"],
+    )
+
+
+@pytest.mark.skipif(not hasattr(pa, "bool8"), reason="requires pyarrow with canonical extension types")
+@pytest.mark.parametrize("offset", [0, 1])
+def test_normalize_batch_converts_duckdb_extension_types(offset: int) -> None:
+    batch = _duckdb_extension_batch().slice(offset)
+    out = _result_stream._normalize_batch(batch)
+    expected = {
+        "b": [True, False, None],
+        "u": [str(uuid.UUID(int=1)), None, str(uuid.UUID(int=2))],
+        "h": [Decimal(-5), None, Decimal(2**100)],
+        "lb": [[True, False], None, [True]],
+        "st": [{"x": True}, {"x": False}, {"x": None}],
+        "i": [1, 2, 3],
+    }
+    assert out.to_pydict() == {k: v[offset:] for k, v in expected.items()}
+    assert out.schema == _result_stream._normalize_schema(batch.schema)
+
+
+def _numbers_stream(num_rows: int, batch_rows: int = 2048) -> tuple[io.BytesIO, pa.Schema]:
+    schema = pa.schema([("i", pa.int64()), ("s", pa.string())])
+    batches = [
+        pa.RecordBatch.from_pydict(
+            {
+                "i": list(range(start, min(start + batch_rows, num_rows))),
+                "s": ["x"] * (min(batch_rows, num_rows - start)),
+            },
+            schema=schema,
+        )
+        for start in range(0, num_rows, batch_rows)
+    ]
+    return _ipc_stream(batches, schema), schema
+
+
+def _fetch(client: _FakeAthenaClient, **kwargs: Any) -> Any:
+    payload = _payload(_DUCKDB, managed=True)
+    with patch("awswrangler._utils.client", return_value=client):
+        result = _result_stream._fetch_stream_result(
+            query_metadata=_metadata(payload), use_threads=False, boto3_session=None, **kwargs
+        )
+        if not isinstance(result, pd.DataFrame):
+            result = list(result)
+    return result
+
+
+def test_fetch_stream_result_dataframe() -> None:
+    body, _ = _numbers_stream(5000)
+    df = _fetch(_FakeAthenaClient(body), chunksize=None)
+    assert len(df) == 5000
+    assert df["i"].dtype == pd.Int64Dtype()
+    assert df.query_metadata["QueryExecutionId"] == "query-id"
+
+
+def test_fetch_stream_result_chunksize_int() -> None:
+    body, _ = _numbers_stream(5000)
+    dfs = _fetch(_FakeAthenaClient(body), chunksize=1500)
+    assert [len(df) for df in dfs] == [1500, 1500, 1500, 500]
+    assert pd.concat(dfs)["i"].tolist() == list(range(5000))
+
+
+def test_fetch_stream_result_chunksize_true_coalesces_batches() -> None:
+    body, _ = _numbers_stream(5000)
+    dfs = _fetch(_FakeAthenaClient(body), chunksize=True)
+    assert [len(df) for df in dfs] == [5000]
+
+
+def test_fetch_stream_result_empty_is_typed() -> None:
+    body, _ = _numbers_stream(0)
+    df = _fetch(_FakeAthenaClient(body), chunksize=None)
+    assert list(df.columns) == ["i", "s"]
+    assert df["i"].dtype == pd.Int64Dtype()
+    dfs = _fetch(_FakeAthenaClient(_numbers_stream(0)[0]), chunksize=10)
+    assert len(dfs) == 1
+    assert dfs[0].empty
+
+
+def test_fetch_stream_result_categories_and_pyarrow_backend() -> None:
+    body, _ = _numbers_stream(10)
+    df = _fetch(_FakeAthenaClient(body), chunksize=None, categories=["s"], dtype_backend="pyarrow")
+    assert isinstance(df["s"].dtype, pd.CategoricalDtype)
+    assert df["i"].dtype == pd.ArrowDtype(pa.int64())
+
+
+def test_fetch_stream_result_rejects_other_content_types() -> None:
+    body, _ = _numbers_stream(1)
+    with pytest.raises(exceptions.UnsupportedType):
+        _fetch(_FakeAthenaClient(body, content_type="text/csv"), chunksize=None)
+
+
+def test_fetch_select_result_uses_stream_for_duckdb_managed_results() -> None:
+    client = _FakeAthenaClient(_numbers_stream(3)[0])
+    with patch("awswrangler._utils.client", return_value=client):
+        df = _read._fetch_select_result(
+            query_metadata=_metadata(_payload(_DUCKDB, managed=True)),
+            keep_files=True,
+            chunksize=None,
+            use_threads=False,
+            boto3_session=None,
+            s3_additional_kwargs=None,
+        )
+    assert client.calls == ["query-id"]
+    assert len(df) == 3
+
+
+def test_fetch_select_result_falls_back_without_stream_api() -> None:
+    client = MagicMock(spec=["get_paginator"])
+    with patch("awswrangler._utils.client", return_value=client), patch.object(
+        _read, "_fetch_api_result", return_value=pd.DataFrame()
+    ) as fetch_api, pytest.warns(UserWarning, match="GetQueryResultStream"):
+        _read._fetch_select_result(
+            query_metadata=_metadata(_payload(_DUCKDB, managed=True)),
+            keep_files=True,
+            chunksize=None,
+            use_threads=False,
+            boto3_session=None,
+            s3_additional_kwargs=None,
+        )
+    fetch_api.assert_called_once()
+
+
+@pytest.mark.parametrize("engine", [_DUCKDB, _V3])
+def test_fetch_select_result_reads_csv_for_s3_results(engine: dict[str, str]) -> None:
+    with patch.object(_read, "_fetch_csv_result", return_value=pd.DataFrame()) as fetch_csv:
+        _read._fetch_select_result(
+            query_metadata=_metadata(_payload(engine, managed=False)),
+            keep_files=True,
+            chunksize=True,
+            use_threads=False,
+            boto3_session=None,
+            s3_additional_kwargs=None,
+        )
+    assert fetch_csv.call_args.kwargs["chunksize"] > 1  # chunksize=True means a single chunk for CSV
+
+
+def test_get_query_metadata_skips_column_types_for_stream() -> None:
+    client = _FakeAthenaClient(io.BytesIO())
+    with patch("awswrangler._utils.client", return_value=client), patch.object(
+        _utils, "get_query_columns_types"
+    ) as get_types:
+        meta = _utils._get_query_metadata(
+            query_execution_id="query-id", query_execution_payload=_payload(_DUCKDB, managed=True)
+        )
+    get_types.assert_not_called()
+    assert meta.dtype == {}
 
 
 def _wg_config(duckdb: bool, managed: bool) -> _utils._WorkGroupConfig:

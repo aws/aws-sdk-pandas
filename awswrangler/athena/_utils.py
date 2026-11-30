@@ -79,6 +79,24 @@ def _has_managed_query_results(query_execution: Any) -> bool:
     return bool(managed_config.get("Enabled", False))
 
 
+def _supports_result_stream(boto3_session: boto3.Session | None = None) -> bool:
+    """Return True if the installed botocore exposes the Athena ``GetQueryResultStream`` API."""
+    client_athena = _utils.client(service_name="athena", session=boto3_session)
+    return hasattr(client_athena, "get_query_result_stream")
+
+
+def _uses_result_stream(query_execution: Any, boto3_session: boto3.Session | None = None) -> bool:
+    """Return True if results for the query execution should be fetched with ``GetQueryResultStream``.
+
+    The API is only available for queries that ran on Athena DuckDB in a workgroup with managed query results.
+    """
+    return (
+        _is_duckdb_query_execution(query_execution)
+        and _has_managed_query_results(query_execution)
+        and _supports_result_stream(boto3_session)
+    )
+
+
 def _get_s3_output(
     s3_output: str | None, wg_config: _WorkGroupConfig, boto3_session: boto3.Session | None = None
 ) -> str:
@@ -275,6 +293,17 @@ def _parse_describe_table(df: pd.DataFrame) -> pd.DataFrame:
     return pd.DataFrame(data=target_df_dict)
 
 
+def _get_result_column_types(
+    query_execution_id: str,
+    query_execution_payload: "QueryExecutionTypeDef",
+    boto3_session: boto3.Session | None,
+) -> dict[str, str]:
+    if _uses_result_stream(query_execution_payload, boto3_session=boto3_session):
+        # GetQueryResultStream returns typed Arrow data, so the column type lookup is not needed.
+        return {}
+    return get_query_columns_types(query_execution_id=query_execution_id, boto3_session=boto3_session)
+
+
 def _get_query_metadata(
     query_execution_id: str,
     boto3_session: boto3.Session | None = None,
@@ -300,8 +329,10 @@ def _get_query_metadata(
                 athena_query_wait_polling_delay=athena_query_wait_polling_delay,
             ),
         )
-    cols_types: dict[str, str] = get_query_columns_types(
-        query_execution_id=query_execution_id, boto3_session=boto3_session
+    cols_types: dict[str, str] = _get_result_column_types(
+        query_execution_id=query_execution_id,
+        query_execution_payload=_query_execution_payload,
+        boto3_session=boto3_session,
     )
     _logger.debug("Casting query column types: %s", cols_types)
     dtype: dict[str, str] = {}
