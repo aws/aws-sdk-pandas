@@ -17,11 +17,60 @@ import pytest
 import awswrangler as wr
 
 from ._utils import (
+    ATHENA_ENGINE_DUCKDB,
+    ATHENA_ENGINE_V3,
     create_workgroup,
     extract_cloudformation_outputs,
     get_time_str_with_random_suffix,
     path_generator,
 )
+
+ATHENA_ENGINES = ("v3", "duckdb")
+
+
+def pytest_addoption(parser: pytest.Parser) -> None:
+    parser.addoption(
+        "--athena-engines",
+        default=os.environ.get("AWS_SDK_PANDAS_TEST_ATHENA_ENGINES", ",".join(ATHENA_ENGINES)),
+        help="Comma-separated Athena engines to run the Athena tests on (v3, duckdb). "
+        "Defaults to $AWS_SDK_PANDAS_TEST_ATHENA_ENGINES, or all engines.",
+    )
+
+
+def pytest_configure(config: pytest.Config) -> None:
+    config.addinivalue_line(
+        "markers", "skip_on_duckdb(reason): skip the Athena DuckDB variant of a test, for unsupported features"
+    )
+
+
+def _athena_engine(item: pytest.Item) -> str | None:
+    callspec = getattr(item, "callspec", None)
+    if callspec is not None and "athena_workgroup" in callspec.params:
+        return str(callspec.params["athena_workgroup"])
+    if "duckdb_s3_workgroup" in getattr(item, "fixturenames", ()):
+        return "duckdb"
+    return None
+
+
+def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item]) -> None:
+    enabled_engines = {engine.strip() for engine in config.getoption("athena_engines").split(",") if engine.strip()}
+    unknown_engines = enabled_engines - set(ATHENA_ENGINES)
+    if unknown_engines:
+        raise pytest.UsageError(f"Unknown Athena engines {sorted(unknown_engines)}, choose from {ATHENA_ENGINES}")
+    selected, deselected = [], []
+    for item in items:
+        engine = _athena_engine(item)
+        if engine is not None and engine not in enabled_engines:
+            deselected.append(item)
+            continue
+        skip_marker = item.get_closest_marker("skip_on_duckdb")
+        if engine == "duckdb" and skip_marker is not None:
+            reason = skip_marker.kwargs.get("reason") or (skip_marker.args[0] if skip_marker.args else "")
+            item.add_marker(pytest.mark.skip(reason=f"Not supported on Athena DuckDB: {reason}"))
+        selected.append(item)
+    if deselected:
+        config.hook.pytest_deselected(items=deselected)
+        items[:] = selected
 
 
 @pytest.fixture(scope="session")
@@ -84,18 +133,62 @@ def loggroup(cloudformation_outputs):
 
 
 @pytest.fixture(scope="session")
-def athena_workgroup(bucket):
-    """Workgroup with results in S3 and client-side settings allowed, used by default by the Athena tests.
-
-    Without it, queries run in the account's primary workgroup, whose configuration the tests don't control.
-    """
+def v3_workgroup(bucket):
+    """Athena engine version 3 workgroup with results in S3 and client-side settings allowed."""
     return create_workgroup(
-        wkg_name="aws_sdk_pandas_default",
+        wkg_name="aws_sdk_pandas_v3",
         config={
-            "ResultConfiguration": {"OutputLocation": f"s3://{bucket}/athena_workgroup_default/"},
+            "ResultConfiguration": {"OutputLocation": f"s3://{bucket}/athena_workgroup_v3/"},
             "EnforceWorkGroupConfiguration": False,
             "PublishCloudWatchMetricsEnabled": True,
             "RequesterPaysEnabled": False,
+            "EngineVersion": ATHENA_ENGINE_V3,
+        },
+    )
+
+
+@pytest.fixture(scope="session")
+def duckdb_managed_workgroup():
+    """Athena DuckDB workgroup with managed query results and client-side settings allowed."""
+    return create_workgroup(
+        wkg_name="aws_sdk_pandas_duckdb",
+        config={
+            "ManagedQueryResultsConfiguration": {"Enabled": True},
+            "EnforceWorkGroupConfiguration": False,
+            "PublishCloudWatchMetricsEnabled": True,
+            "RequesterPaysEnabled": False,
+            "EngineVersion": ATHENA_ENGINE_DUCKDB,
+        },
+    )
+
+
+@pytest.fixture(scope="session", params=ATHENA_ENGINES)
+def athena_workgroup(request: pytest.FixtureRequest) -> str:
+    """The default workgroup for Athena tests, once per engine in its default configuration.
+
+    ``v3``: Athena engine version 3 with results in S3. ``duckdb``: Athena DuckDB with managed query results.
+    """
+    workgroup_fixture = {"v3": "v3_workgroup", "duckdb": "duckdb_managed_workgroup"}[request.param]
+    return str(request.getfixturevalue(workgroup_fixture))
+
+
+@pytest.fixture
+def athena_engine(request: pytest.FixtureRequest, athena_workgroup: str) -> str:
+    """The engine (``v3`` or ``duckdb``) of the ``athena_workgroup`` variant the test runs with."""
+    return str(request.node.callspec.params["athena_workgroup"])
+
+
+@pytest.fixture(scope="session")
+def duckdb_s3_workgroup(bucket):
+    """Athena DuckDB workgroup with results in S3 and client-side settings allowed."""
+    return create_workgroup(
+        wkg_name="aws_sdk_pandas_duckdb_s3",
+        config={
+            "ResultConfiguration": {"OutputLocation": f"s3://{bucket}/athena_workgroup_duckdb_s3/"},
+            "EnforceWorkGroupConfiguration": False,
+            "PublishCloudWatchMetricsEnabled": True,
+            "RequesterPaysEnabled": False,
+            "EngineVersion": ATHENA_ENGINE_DUCKDB,
         },
     )
 
@@ -110,6 +203,7 @@ def workgroup0(bucket):
             "PublishCloudWatchMetricsEnabled": True,
             "BytesScannedCutoffPerQuery": 100_000_000,
             "RequesterPaysEnabled": False,
+            "EngineVersion": ATHENA_ENGINE_V3,
         },
     )
 
@@ -127,6 +221,7 @@ def workgroup1(bucket):
             "PublishCloudWatchMetricsEnabled": True,
             "BytesScannedCutoffPerQuery": 100_000_000,
             "RequesterPaysEnabled": False,
+            "EngineVersion": ATHENA_ENGINE_V3,
         },
     )
 
@@ -144,6 +239,7 @@ def workgroup2(bucket, kms_key):
             "PublishCloudWatchMetricsEnabled": True,
             "BytesScannedCutoffPerQuery": 100_000_000,
             "RequesterPaysEnabled": False,
+            "EngineVersion": ATHENA_ENGINE_V3,
         },
     )
 
@@ -161,6 +257,7 @@ def workgroup3(bucket, kms_key):
             "PublishCloudWatchMetricsEnabled": True,
             "BytesScannedCutoffPerQuery": 100_000_000,
             "RequesterPaysEnabled": False,
+            "EngineVersion": ATHENA_ENGINE_V3,
         },
     )
 
@@ -174,6 +271,7 @@ def workgroup_managed():
             "EnforceWorkGroupConfiguration": True,
             "PublishCloudWatchMetricsEnabled": True,
             "RequesterPaysEnabled": False,
+            "EngineVersion": ATHENA_ENGINE_V3,
         },
     )
 
