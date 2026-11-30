@@ -7,6 +7,7 @@ import io
 import logging
 import sys
 import uuid
+import warnings
 from datetime import date
 from typing import TYPE_CHECKING, Any, Iterator, cast
 
@@ -610,8 +611,10 @@ def _resolve_query_without_cache_regular(
     result_reuse_configuration: dict[str, Any] | None = None,
     dtype_backend: Literal["numpy_nullable", "pyarrow"] = "numpy_nullable",
     client_request_token: str | None = None,
+    wg_config: _WorkGroupConfig | None = None,
 ) -> pd.DataFrame | Iterator[pd.DataFrame]:
-    wg_config: _WorkGroupConfig = _get_workgroup_config(session=boto3_session, workgroup=workgroup)
+    if wg_config is None:
+        wg_config = _get_workgroup_config(session=boto3_session, workgroup=workgroup)
     if not wg_config.managed_results:
         s3_output = _get_s3_output(s3_output=s3_output, wg_config=wg_config, boto3_session=boto3_session)
         s3_output = s3_output[:-1] if s3_output[-1] == "/" else s3_output
@@ -690,6 +693,17 @@ def _resolve_query_without_cache(  # noqa: PLR0913, PLR0917
 
     Usually called by `read_sql_query` when using cache is not possible.
     """
+    wg_config: _WorkGroupConfig = _get_workgroup_config(session=boto3_session, workgroup=workgroup)
+    if wg_config.duckdb:
+        if unload_approach:
+            warnings.warn(
+                "unload_approach=True is ignored on Athena DuckDB workgroups.",
+                UserWarning,
+                stacklevel=4,
+            )
+        _logger.debug("Athena DuckDB workgroup, ignoring ctas_approach/unload_approach")
+        ctas_approach = False
+        unload_approach = False
     if ctas_approach is True:
         if ctas_temp_table_name is not None:
             name: str = catalog.sanitize_table_name(ctas_temp_table_name)
@@ -766,6 +780,7 @@ def _resolve_query_without_cache(  # noqa: PLR0913, PLR0917
         result_reuse_configuration=result_reuse_configuration,
         dtype_backend=dtype_backend,
         client_request_token=client_request_token,
+        wg_config=wg_config,
     )
 
 
@@ -1000,6 +1015,11 @@ def read_sql_query(
     - `Global Configurations <https://aws-sdk-pandas.readthedocs.io/en/3.18.0/
       tutorials/021%20-%20Global%20Configurations.html>`_
 
+    **Athena DuckDB**
+
+    The engine is detected from the workgroup configuration. On Athena DuckDB workgroups, the
+    ``ctas_approach`` and ``unload_approach`` parameters are ignored and the regular query results are read.
+
     **There are three approaches available through ctas_approach and unload_approach parameters:**
 
     **1** - ctas_approach=True (Default):
@@ -1185,6 +1205,7 @@ def read_sql_query(
     result_reuse_configuration
         A structure that contains the configuration settings for reusing query results.
         This parameter is only valid when both `ctas_approach` and `unload_approach` are set to `False`.
+        Not supported on Athena DuckDB or in workgroups with managed query results.
         See also: https://docs.aws.amazon.com/athena/latest/ug/reusing-query-results.html
     dtype_backend
         Which dtype_backend to use, e.g. whether a DataFrame should have NumPy arrays,
@@ -1357,6 +1378,11 @@ def read_sql_table(
       tutorials/019%20-%20Athena%20Cache.html>`_
     - `Global Configurations <https://aws-sdk-pandas.readthedocs.io/en/3.18.0/
       tutorials/021%20-%20Global%20Configurations.html>`_
+
+    **Athena DuckDB**
+
+    The engine is detected from the workgroup configuration. On Athena DuckDB workgroups, the
+    ``ctas_approach`` and ``unload_approach`` parameters are ignored and the regular query results are read.
 
     **There are three approaches available through ctas_approach and unload_approach parameters:**
 
