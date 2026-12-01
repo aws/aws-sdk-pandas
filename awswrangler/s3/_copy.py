@@ -291,8 +291,9 @@ def copy_objects(
     target_path = target_path[:-1] if target_path[-1] == "/" else target_path
     batch: list[tuple[str, str]] = []
     new_objects: list[str] = []
+    source_prefix = f"{source_path}/"
     for path in paths:
-        path_wo_prefix: str = path.replace(f"{source_path}/", "")
+        path_wo_prefix: str = path.removeprefix(source_prefix)
         path_final: str = f"{target_path}/{path_wo_prefix}"
         if replace_filenames is not None:
             parts: list[str] = path_final.rsplit(sep="/", maxsplit=1)

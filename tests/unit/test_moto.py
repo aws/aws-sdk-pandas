@@ -276,6 +276,20 @@ def test_copy_one_object_without_replace_filename_succeed(moto_s3_client: "S3Cli
     )
 
 
+def test_copy_preserves_source_prefix_inside_key(moto_s3_client: S3Client) -> None:
+    relative_key = "archive/s3://bucket/source/file.csv"
+    moto_s3_client.put_object(Bucket="bucket", Key=f"source/{relative_key}", Body=b"data")
+
+    copied = wr.s3.copy_objects(
+        paths=[f"s3://bucket/source/{relative_key}"],
+        source_path="s3://bucket/source/",
+        target_path="s3://bucket/target/",
+    )
+
+    assert copied == [f"s3://bucket/target/{relative_key}"]
+    assert moto_s3_client.get_object(Bucket="bucket", Key=f"target/{relative_key}")["Body"].read() == b"data"
+
+
 def test_copy_one_object_with_replace_filename_succeed(moto_s3_client: "S3Client") -> None:
     bucket = "bucket"
     key = "foo/foo.tmp"
