@@ -336,6 +336,15 @@ def test_csv(moto_s3_client: "S3Client") -> None:
     assert len(df.columns) == 10
 
 
+@pytest.mark.parametrize("chunksize", [None, 1])
+def test_read_csv_missing_explicit_key(moto_s3_client: S3Client, chunksize: int | None) -> None:
+    path = "s3://bucket/missing.csv"
+    with pytest.raises(wr.exceptions.NoFilesFound, match=path):
+        result = wr.s3.read_csv(path=[path], chunksize=chunksize)
+        if chunksize is not None:
+            next(result)
+
+
 def test_download_file(moto_s3_client: "S3Client", tmp_path: str) -> None:
     bucket = "bucket"
     key = "foo.tmp"
