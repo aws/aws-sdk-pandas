@@ -1546,6 +1546,40 @@ def test_merge_datasets_overwrite_partitions_root_files(moto_s3_client) -> None:
     }
 
 
+@pytest.mark.parametrize("mode", ["append", "overwrite", "overwrite_partitions"])
+def test_merge_datasets_forwards_request_payer(moto_s3_client: S3Client, mode) -> None:
+    from collections import Counter
+
+    for key in ("source/root.csv", "source/part=1/new.csv", "target/root.csv", "target/part=1/old.csv"):
+        moto_s3_client.put_object(Bucket="bucket", Key=key, Body=b"data")
+
+    operations: Counter[str] = Counter()
+
+    def record_request(params, model, **kwargs) -> None:
+        if params.get("RequestPayer") == "requester":
+            operations[model.name] += 1
+
+    session = boto3.Session(region_name="us-east-1")
+    for operation in ("ListObjectsV2", "DeleteObjects", "CopyObject"):
+        session.events.register(f"before-parameter-build.s3.{operation}", record_request)
+
+    wr.s3.merge_datasets(
+        source_path="s3://bucket/source/",
+        target_path="s3://bucket/target/",
+        mode=mode,
+        boto3_session=session,
+        s3_additional_kwargs={"RequestPayer": "requester"},
+        use_threads=False,
+    )
+
+    expected = {
+        "append": Counter(ListObjectsV2=1, CopyObject=2),
+        "overwrite": Counter(ListObjectsV2=2, DeleteObjects=1, CopyObject=2),
+        "overwrite_partitions": Counter(ListObjectsV2=3, DeleteObjects=2, CopyObject=2),
+    }
+    assert operations == expected[mode]
+
+
 @pytest.mark.parametrize(
     "target_keys,source_keys,survivors",
     [
