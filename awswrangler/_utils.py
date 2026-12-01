@@ -549,13 +549,10 @@ def parse_path(path: str) -> tuple[str, str]:
     """
     if path.startswith("s3://") is False:
         raise exceptions.InvalidArgumentValue(f"'{path}' is not a valid path. It MUST start with 's3://'")
-    parts = path.replace("s3://", "", 1).replace(":accesspoint/", ":accesspoint:").split("/", 1)
-    bucket: str = parts[0]
-    if "/" in bucket:
-        raise exceptions.InvalidArgumentValue(f"'{bucket}' is not a valid bucket name.")
-    key: str = ""
-    if len(parts) == 2:
-        key = key if parts[1] is None else parts[1]
+    bucket, separator, key = path.removeprefix("s3://").partition("/")
+    if separator and bucket.startswith("arn:") and bucket.endswith(":accesspoint"):
+        access_point, _, key = key.partition("/")
+        bucket = f"{bucket}:{access_point}"
     return bucket, key
 
 

@@ -48,6 +48,7 @@ def test_ensure_cpu_count(use_threads, result):
         ("s3://bucket/archive/s3://source/file.csv", ("bucket", "archive/s3://source/file.csv")),
         ("s3://bucket/archive/s3://source/s3://file.csv", ("bucket", "archive/s3://source/s3://file.csv")),
         ("s3://bucket/s3://", ("bucket", "s3://")),
+        ("s3://bucket/archive:accesspoint/file.csv", ("bucket", "archive:accesspoint/file.csv")),
         (
             "s3://arn:aws:s3:us-east-1:123456789012:accesspoint/test-ap",
             ("arn:aws:s3:us-east-1:123456789012:accesspoint:test-ap", ""),
@@ -63,6 +64,10 @@ def test_ensure_cpu_count(use_threads, result):
         (
             "s3://arn:aws:s3:us-east-1:123456789012:accesspoint/test-ap/archive/s3://source/file.csv",
             ("arn:aws:s3:us-east-1:123456789012:accesspoint:test-ap", "archive/s3://source/file.csv"),
+        ),
+        (
+            "s3://arn:aws:s3:us-east-1:123456789012:accesspoint/test-ap/archive:accesspoint/file.csv",
+            ("arn:aws:s3:us-east-1:123456789012:accesspoint:test-ap", "archive:accesspoint/file.csv"),
         ),
     ],
 )
