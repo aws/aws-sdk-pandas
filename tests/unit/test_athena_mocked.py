@@ -420,14 +420,16 @@ def test_duckdb_managed_results_always_use_regular_path(
     managed: bool, ctas_approach: bool, unload_approach: bool
 ) -> None:
     with patch.object(
-        _read, "_get_workgroup_config", return_value=_wg_config(duckdb=True, managed=managed)
-    ), patch.object(
         _read, "_resolve_query_without_cache_regular", return_value=pd.DataFrame()
     ) as regular, patch.object(_read, "_resolve_query_without_cache_ctas") as ctas, patch.object(
         _read, "_resolve_query_without_cache_unload"
     ) as unload, warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter("always")
-        _resolve(ctas_approach=ctas_approach, unload_approach=unload_approach)
+        _resolve(
+            wg_config=_wg_config(duckdb=True, managed=managed),
+            ctas_approach=ctas_approach,
+            unload_approach=unload_approach,
+        )
     regular.assert_called_once()
     ctas.assert_not_called()
     unload.assert_not_called()
