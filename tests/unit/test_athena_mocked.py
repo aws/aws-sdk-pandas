@@ -309,10 +309,10 @@ def test_fetch_stream_result_chunksize_int() -> None:
     assert pd.concat(dfs)["i"].tolist() == list(range(5000))
 
 
-def test_fetch_stream_result_chunksize_true_coalesces_batches() -> None:
-    body, _ = _numbers_stream(5000)
+def test_fetch_stream_result_chunksize_true_yields_parquet_sized_chunks() -> None:
+    body, _ = _numbers_stream(70_000)
     dfs = _fetch(_FakeAthenaClient(body), chunksize=True)
-    assert [len(df) for df in dfs] == [5000]
+    assert [len(df) for df in dfs] == [65_536, 4_464]
 
 
 def test_fetch_stream_result_empty_is_typed() -> None:
