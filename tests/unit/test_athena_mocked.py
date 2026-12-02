@@ -225,9 +225,26 @@ def _duckdb_extension_batch() -> pa.RecordBatch:
         mask=pa.array([False, True, False]),
     )
     struct = pa.StructArray.from_arrays([bools], names=["x"])
+    fixed_size_bools = pa.FixedSizeListArray.from_arrays(
+        pa.ExtensionArray.from_storage(pa.bool8(), pa.array([1, 0, 0, 0, 0, 1], pa.int8())),
+        2,
+        mask=pa.array([False, True, False]),
+    )
+    map_offsets = pa.array([0, 1, 1, 2], pa.int32())
+    map_mask = pa.array([False, True, False])
+    two_uuids = pa.ExtensionArray.from_storage(
+        pa.uuid(), pa.array([uuid.UUID(int=1).bytes, uuid.UUID(int=2).bytes], pa.binary(16))
+    )
+    uuid_map = pa.MapArray.from_arrays(map_offsets, pa.array(["a", "b"]), two_uuids, mask=map_mask)
+    uuid_list_map = pa.MapArray.from_arrays(
+        map_offsets,
+        pa.array(["a", "b"]),
+        pa.ListArray.from_arrays(pa.array([0, 1, 2], pa.int32()), two_uuids),
+        mask=map_mask,
+    )
     return pa.RecordBatch.from_arrays(
-        [bools, uuids, hugeints, nested_bools, struct, pa.array([1, 2, 3])],
-        names=["b", "u", "h", "lb", "st", "i"],
+        [bools, uuids, hugeints, nested_bools, struct, fixed_size_bools, uuid_map, uuid_list_map, pa.array([1, 2, 3])],
+        names=["b", "u", "h", "lb", "st", "fb", "um", "ulm", "i"],
     )
 
 
@@ -242,6 +259,9 @@ def test_normalize_batch_converts_duckdb_extension_types(offset: int) -> None:
         "h": [Decimal(-5), None, Decimal(2**100)],
         "lb": [[True, False], None, [True]],
         "st": [{"x": True}, {"x": False}, {"x": None}],
+        "fb": [[True, False], None, [False, True]],
+        "um": [[("a", str(uuid.UUID(int=1)))], None, [("b", str(uuid.UUID(int=2)))]],
+        "ulm": [[("a", [str(uuid.UUID(int=1))])], None, [("b", [str(uuid.UUID(int=2))])]],
         "i": [1, 2, 3],
     }
     assert out.to_pydict() == {k: v[offset:] for k, v in expected.items()}
