@@ -28,14 +28,20 @@ _EXTENSION_METADATA_KEY = b"ARROW:extension:metadata"
 _CHUNK_TARGET_BYTES = 128 * 1024 * 1024
 
 
+def _child_types(data_type: pa.DataType) -> list[pa.DataType]:
+    if pa.types.is_list(data_type) or pa.types.is_large_list(data_type) or pa.types.is_fixed_size_list(data_type):
+        return [data_type.value_type]
+    if pa.types.is_map(data_type):
+        return [data_type.key_type, data_type.item_type]
+    if pa.types.is_struct(data_type):
+        return [data_type.field(i).type for i in range(data_type.num_fields)]
+    return []
+
+
 def _needs_normalization(data_type: pa.DataType) -> bool:
     if isinstance(data_type, pa.BaseExtensionType):
         return True
-    if pa.types.is_list(data_type) or pa.types.is_large_list(data_type):
-        return _needs_normalization(data_type.value_type)
-    if pa.types.is_struct(data_type):
-        return any(_needs_normalization(data_type.field(i).type) for i in range(data_type.num_fields))
-    return False
+    return any(_needs_normalization(child_type) for child_type in _child_types(data_type))
 
 
 def _hugeint_to_decimal(storage: pa.Array) -> pa.Array:
@@ -66,16 +72,31 @@ def _normalize_array(arr: pa.Array) -> pa.Array:
         return arr
     if isinstance(data_type, pa.BaseExtensionType):
         return _normalize_extension(arr, data_type.extension_name, getattr(data_type, "type_name", None))
-    if pa.types.is_list(data_type) or pa.types.is_large_list(data_type):
-        list_cls = pa.LargeListArray if pa.types.is_large_list(data_type) else pa.ListArray
-        values = _normalize_array(arr.flatten())
-        offsets = pc.subtract(arr.offsets, arr.offsets[0])
-        return list_cls.from_arrays(offsets, values, mask=arr.is_null())
     if pa.types.is_struct(data_type):
         children = [_normalize_array(arr.field(i)) for i in range(data_type.num_fields)]
-        names = [data_type.field(i).name for i in range(data_type.num_fields)]
-        return pa.StructArray.from_arrays(children, names=names, mask=arr.is_null())
-    return arr
+        fields = [
+            pa.field(data_type.field(i).name, child.type, nullable=data_type.field(i).nullable)
+            for i, child in enumerate(children)
+        ]
+        return pa.StructArray.from_arrays(children, fields=fields, mask=arr.is_null())
+    return _normalize_list_like_array(arr)
+
+
+def _normalize_list_like_array(arr: pa.Array) -> pa.Array:
+    data_type = arr.type
+    values = _normalize_array(arr.values)
+    if pa.types.is_map(data_type):
+        new_type: pa.DataType = pa.map_(values.type.field(0).type, values.type.field(1).type)
+    else:
+        value_field = pa.field(data_type.value_field.name, values.type, nullable=data_type.value_field.nullable)
+        if pa.types.is_fixed_size_list(data_type):
+            new_type = pa.list_(value_field, data_type.list_size)
+        elif pa.types.is_large_list(data_type):
+            new_type = pa.large_list(value_field)
+        else:
+            new_type = pa.list_(value_field)
+    validity_and_offsets_buffers = arr.buffers()[: 1 if pa.types.is_fixed_size_list(data_type) else 2]
+    return pa.Array.from_buffers(new_type, len(arr), validity_and_offsets_buffers, offset=arr.offset, children=[values])
 
 
 def _unregistered_extension(field: pa.Field) -> tuple[str, str | None] | None:
