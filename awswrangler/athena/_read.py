@@ -23,6 +23,7 @@ from awswrangler.athena._utils import (
     _QUERY_WAIT_POLLING_DELAY,
     _apply_formatter,
     _apply_query_metadata,
+    _create_ctas_table,
     _empty_dataframe_response,
     _get_data_manifest,
     _get_query_metadata,
@@ -34,7 +35,6 @@ from awswrangler.athena._utils import (
     _start_query_execution,
     _supports_result_stream,
     _WorkGroupConfig,
-    create_ctas_table,
 )
 
 from ._cache import _cache_manager, _CacheInfo, _check_for_cached_results
@@ -538,6 +538,7 @@ def _resolve_query_with_cache(
 
 def _resolve_query_without_cache_ctas(
     sql: str,
+    wg_config: _WorkGroupConfig,
     database: str | None,
     data_source: str | None,
     s3_output: str | None,
@@ -559,7 +560,8 @@ def _resolve_query_without_cache_ctas(
     execution_params: list[str] | None = None,
     dtype_backend: Literal["numpy_nullable", "pyarrow"] = "numpy_nullable",
 ) -> pd.DataFrame | Iterator[pd.DataFrame]:
-    ctas_query_info: dict[str, str | _QueryMetadata] = create_ctas_table(
+    ctas_query_info: dict[str, str | _QueryMetadata] = _create_ctas_table(
+        wg_config=wg_config,
         sql=sql,
         database=database,
         ctas_table=name,
@@ -597,6 +599,7 @@ def _resolve_query_without_cache_ctas(
 def _resolve_query_without_cache_unload(
     sql: str,
     file_format: str,
+    wg_config: _WorkGroupConfig,
     compression: str | None,
     field_delimiter: str | None,
     partitioned_by: list[str] | None,
@@ -620,14 +623,15 @@ def _resolve_query_without_cache_unload(
     query_metadata = _unload(
         sql=sql,
         path=s3_output,
+        wg_config=wg_config,
         file_format=file_format,
         compression=compression,
         field_delimiter=field_delimiter,
         partitioned_by=partitioned_by,
-        workgroup=workgroup,
         database=database,
         encryption=encryption,
         kms_key=kms_key,
+        workgroup=workgroup,
         boto3_session=boto3_session,
         data_source=data_source,
         athena_query_wait_polling_delay=athena_query_wait_polling_delay,
@@ -714,6 +718,7 @@ def _resolve_query_without_cache(  # noqa: PLR0913, PLR0917
     sql: str,
     database: str,
     data_source: str | None,
+    wg_config: _WorkGroupConfig,
     ctas_approach: bool,
     unload_approach: bool,
     unload_parameters: typing.AthenaUNLOADSettings | None,
@@ -743,7 +748,6 @@ def _resolve_query_without_cache(  # noqa: PLR0913, PLR0917
 
     Usually called by `read_sql_query` when using cache is not possible.
     """
-    wg_config: _WorkGroupConfig = _get_workgroup_config(session=boto3_session, workgroup=workgroup)
     if wg_config.duckdb:
         if unload_approach:
             warnings.warn(
@@ -762,6 +766,7 @@ def _resolve_query_without_cache(  # noqa: PLR0913, PLR0917
         try:
             return _resolve_query_without_cache_ctas(
                 sql=sql,
+                wg_config=wg_config,
                 database=database,
                 data_source=data_source,
                 s3_output=s3_output,
@@ -791,6 +796,7 @@ def _resolve_query_without_cache(  # noqa: PLR0913, PLR0917
         return _resolve_query_without_cache_unload(
             sql=sql,
             file_format=unload_parameters.get("file_format") or "PARQUET",
+            wg_config=wg_config,
             compression=unload_parameters.get("compression"),
             field_delimiter=unload_parameters.get("field_delimiter"),
             partitioned_by=unload_parameters.get("partitioned_by"),
@@ -837,6 +843,7 @@ def _resolve_query_without_cache(  # noqa: PLR0913, PLR0917
 
 def _unload(
     sql: str,
+    wg_config: _WorkGroupConfig,
     path: str | None,
     file_format: str,
     compression: str | None,
@@ -851,7 +858,6 @@ def _unload(
     athena_query_wait_polling_delay: float,
     execution_params: list[str] | None,
 ) -> _QueryMetadata:
-    wg_config: _WorkGroupConfig = _get_workgroup_config(session=boto3_session, workgroup=workgroup)
     s3_output: str = _get_s3_output(s3_output=path, wg_config=wg_config, boto3_session=boto3_session)
     s3_output = s3_output[:-1] if s3_output[-1] == "/" else s3_output
     # Athena does not enforce a Query Result Location for UNLOAD. Thus, the workgroup output location
@@ -1361,10 +1367,13 @@ def read_sql_query(
     ctas_bucketing_info = ctas_parameters.get("bucketing_info")
     ctas_write_compression = ctas_parameters.get("compression")
 
+    wg_config: _WorkGroupConfig = _get_workgroup_config(session=boto3_session, workgroup=workgroup)
+
     return _resolve_query_without_cache(
         sql=sql,
         database=database,
         data_source=data_source,
+        wg_config=wg_config,
         ctas_approach=ctas_approach,
         unload_approach=unload_approach,
         unload_parameters=unload_parameters,
@@ -1733,8 +1742,10 @@ def unload(
     """
     # Substitute query parameters if applicable
     sql, execution_params = _apply_formatter(sql, params, paramstyle)
+    wg_config: _WorkGroupConfig = _get_workgroup_config(session=boto3_session, workgroup=workgroup)
     return _unload(
         sql=sql,
+        wg_config=wg_config,
         path=path,
         file_format=file_format,
         compression=compression,

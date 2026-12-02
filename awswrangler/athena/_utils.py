@@ -956,6 +956,59 @@ def create_ctas_table(
     ... )
 
     """
+    wg_config: _WorkGroupConfig = _get_workgroup_config(session=boto3_session, workgroup=workgroup)
+    return _create_ctas_table(
+        sql=sql,
+        database=database,
+        ctas_table=ctas_table,
+        ctas_database=ctas_database,
+        s3_output=s3_output,
+        storage_format=storage_format,
+        write_compression=write_compression,
+        partitioning_info=partitioning_info,
+        bucketing_info=bucketing_info,
+        field_delimiter=field_delimiter,
+        schema_only=schema_only,
+        workgroup=workgroup,
+        data_source=data_source,
+        encryption=encryption,
+        kms_key=kms_key,
+        categories=categories,
+        wait=wait,
+        athena_query_wait_polling_delay=athena_query_wait_polling_delay,
+        execution_params=execution_params,
+        params=params,
+        paramstyle=paramstyle,
+        boto3_session=boto3_session,
+        wg_config=wg_config,
+    )
+
+
+def _create_ctas_table(
+    sql: str,
+    wg_config: _WorkGroupConfig,
+    database: str | None = None,
+    ctas_table: str | None = None,
+    ctas_database: str | None = None,
+    s3_output: str | None = None,
+    storage_format: str | None = None,
+    write_compression: str | None = None,
+    partitioning_info: list[str] | None = None,
+    bucketing_info: typing.BucketingInfoTuple | None = None,
+    field_delimiter: str | None = None,
+    schema_only: bool = False,
+    workgroup: str | None = "primary",
+    data_source: str | None = None,
+    encryption: str | None = None,
+    kms_key: str | None = None,
+    categories: list[str] | None = None,
+    wait: bool = False,
+    athena_query_wait_polling_delay: float = _QUERY_WAIT_POLLING_DELAY,
+    execution_params: list[str] | None = None,
+    params: dict[str, Any] | list[str] | None = None,
+    paramstyle: Literal["qmark", "named"] = "named",
+    boto3_session: boto3.Session | None = None,
+) -> dict[str, str | _QueryMetadata]:
     ctas_table = catalog.sanitize_table_name(ctas_table) if ctas_table else f"temp_table_{uuid.uuid4().hex}"
     ctas_database = ctas_database if ctas_database else database
 
@@ -978,7 +1031,6 @@ def create_ctas_table(
 
     fully_qualified_name = f'"{ctas_database}"."{ctas_table}"'
 
-    wg_config: _WorkGroupConfig = _get_workgroup_config(session=boto3_session, workgroup=workgroup)
     s3_output = _get_s3_output(s3_output=s3_output, wg_config=wg_config, boto3_session=boto3_session)
     s3_output = s3_output[:-1] if s3_output[-1] == "/" else s3_output
     workgroup_sets_table_location = wg_config.enforced and not wg_config.managed_results
