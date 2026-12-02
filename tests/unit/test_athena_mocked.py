@@ -9,6 +9,7 @@ import pandas as pd
 import pyarrow as pa
 import pytest
 
+from awswrangler import exceptions
 from awswrangler.athena import _read, _utils
 
 _SUCCEEDED_PAYLOAD = {
@@ -156,6 +157,27 @@ def test_fetch_parquet_result_reads_files_from_data_manifest(managed: bool) -> N
     manifest_files = [] if managed else ["s3://bucket/query-id-manifest.csv", "s3://bucket/query-id.metadata"]
     assert delete_objects.call_args.kwargs["path"] == ["s3://bucket/t/file"] + manifest_files
     assert df["i"].tolist() == [1]
+
+
+def test_fetch_parquet_result_rejects_data_manifest_paths_in_another_bucket() -> None:
+    meta = _metadata(
+        _payload(managed=False, StatementType="DDL", Query="CREATE TABLE t AS SELECT 1"),
+        manifest_location="s3://bucket/query-id-manifest.csv",
+    )
+    with patch.object(_read, "_get_data_manifest", return_value=["s3://attacker-bucket/poison/file"]), patch.object(
+        _read.s3, "read_parquet"
+    ) as read_parquet:
+        with pytest.raises(exceptions.InvalidArgumentValue, match="unexpected bucket 'attacker-bucket'"):
+            _read._fetch_parquet_result(
+                query_metadata=meta,
+                keep_files=False,
+                categories=None,
+                chunksize=None,
+                use_threads=False,
+                boto3_session=None,
+                s3_additional_kwargs=None,
+            )
+    read_parquet.assert_not_called()
 
 
 def test_get_data_manifest_reads_all_pages() -> None:

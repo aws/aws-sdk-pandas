@@ -60,6 +60,22 @@ def _cast_geometry(df: pd.DataFrame, parse_geometry: list[str] = None):
     return geopandas.GeoDataFrame(df)
 
 
+def _ensure_paths_in_manifest_bucket(paths: list[str], manifest_path: str) -> None:
+    """Raise if a path listed in a data manifest stored in S3 points at another bucket than the manifest.
+
+    Athena reads the manifest from S3 when it's returned by ``GetQueryResults``, so this prevents a tampered
+    manifest from redirecting result reads to an unrelated (attacker-controlled) S3 location.
+    """
+    manifest_bucket, _ = _utils.parse_path(manifest_path)
+    for path in paths:
+        manifest_entry_bucket, _ = _utils.parse_path(path)
+        if manifest_entry_bucket != manifest_bucket:
+            raise exceptions.InvalidArgumentValue(
+                f"Data manifest at {manifest_path} references an unexpected bucket "
+                f"'{manifest_entry_bucket}'. Refusing to follow to prevent result hijacking."
+            )
+
+
 def _fix_csv_types_generator(
     dfs: Iterator[pd.DataFrame],
     parse_dates: list[str],
@@ -147,6 +163,7 @@ def _fetch_parquet_result(
     manifest_files: list[str] = []
     if query_metadata.manifest_location is not None:
         manifest_path: str = query_metadata.manifest_location
+        _ensure_paths_in_manifest_bucket(paths=paths, manifest_path=manifest_path)
         manifest_files = [manifest_path, manifest_path.replace("-manifest.csv", ".metadata")]
     if not paths:
         if not temp_table_fqn:
