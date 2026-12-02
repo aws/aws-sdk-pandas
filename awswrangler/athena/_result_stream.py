@@ -28,11 +28,6 @@ _EXTENSION_METADATA_KEY = b"ARROW:extension:metadata"
 _CHUNK_TARGET_BYTES = 128 * 1024 * 1024
 
 
-def _opaque_type_name(data_type: pa.DataType) -> str | None:
-    type_name = getattr(data_type, "type_name", None)
-    return str(type_name) if type_name is not None else None
-
-
 def _needs_normalization(data_type: pa.DataType) -> bool:
     if isinstance(data_type, pa.BaseExtensionType):
         return True
@@ -41,10 +36,6 @@ def _needs_normalization(data_type: pa.DataType) -> bool:
     if pa.types.is_struct(data_type):
         return any(_needs_normalization(data_type.field(i).type) for i in range(data_type.num_fields))
     return False
-
-
-def _uuid_bytes_to_str(storage: pa.Array) -> pa.Array:
-    return pa.array([None if b is None else str(uuid.UUID(bytes=b)) for b in storage.to_pylist()], type=pa.string())
 
 
 def _hugeint_to_decimal(storage: pa.Array) -> pa.Array:
@@ -60,7 +51,7 @@ def _normalize_extension(arr: pa.Array, extension_name: str, opaque_type_name: s
     if extension_name == "arrow.bool8":
         return pc.not_equal(storage, 0)
     if extension_name == "arrow.uuid":
-        return _uuid_bytes_to_str(storage)
+        return pa.array([None if b is None else str(uuid.UUID(bytes=b)) for b in storage.to_pylist()], type=pa.string())
     if extension_name == "arrow.opaque" and opaque_type_name == "hugeint":
         return _hugeint_to_decimal(storage)
     # arrow.json is backed by strings, other opaque DuckDB types (e.g. UHUGEINT, BIGNUM, BIT,
@@ -74,7 +65,7 @@ def _normalize_array(arr: pa.Array) -> pa.Array:
     if not _needs_normalization(data_type):
         return arr
     if isinstance(data_type, pa.BaseExtensionType):
-        return _normalize_extension(arr, data_type.extension_name, _opaque_type_name(data_type))
+        return _normalize_extension(arr, data_type.extension_name, getattr(data_type, "type_name", None))
     if pa.types.is_list(data_type) or pa.types.is_large_list(data_type):
         list_cls = pa.LargeListArray if pa.types.is_large_list(data_type) else pa.ListArray
         values = _normalize_array(arr.flatten())
