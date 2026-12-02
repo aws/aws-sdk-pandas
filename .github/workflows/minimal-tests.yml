@@ -71,3 +71,6 @@ jobs:
       - name: Test Bedrock (mocked)
         run: uv run pytest tests/unit/test_bedrock_mocked.py
         working-directory: ${{ github.workspace }}
+      - name: Test Athena (mocked)
+        run: uv run pytest tests/unit/test_athena_mocked.py
+        working-directory: ${{ github.workspace }}
