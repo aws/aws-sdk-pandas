@@ -140,6 +140,44 @@ def test_read_sql_query_managed_results(glue_database, workgroup_managed):
     assert df.query_metadata.get("ResultConfiguration", {}).get("OutputLocation") is None
 
 
+@pytest.mark.parametrize(
+    "ctas_approach,unload_approach,sql,expected",
+    [
+        (True, False, "SELECT 1 AS c", [1]),
+        (True, False, "SELECT 1 AS c WHERE false", []),
+        (False, True, "SELECT 1 AS c", [1]),
+    ],
+    ids=["ctas", "ctas-empty", "unload"],
+)
+def test_read_sql_query_managed_results_ctas_and_unload(
+    glue_database, workgroup_managed, path, ctas_approach, unload_approach, sql, expected
+):
+    df = wr.athena.read_sql_query(
+        sql=sql,
+        database=glue_database,
+        workgroup=workgroup_managed,
+        ctas_approach=ctas_approach,
+        unload_approach=unload_approach,
+        s3_output=path,
+        keep_files=False,
+    )
+    assert df["c"].tolist() == expected
+    assert wr.s3.list_objects(path) == []
+
+
+def test_get_query_results_managed_results_ctas(glue_database, glue_ctas_database, workgroup_managed, path):
+    ctas = wr.athena.create_ctas_table(
+        sql="SELECT 1 AS c",
+        database=glue_database,
+        ctas_database=glue_ctas_database,
+        s3_output=path,
+        wait=True,
+        workgroup=workgroup_managed,
+    )
+    df = wr.athena.get_query_results(query_execution_id=ctas["ctas_query_metadata"].execution_id)
+    assert df["c"].tolist() == [1]
+
+
 def test_read_sql_query_managed_results_chunked(glue_database, workgroup_managed):
     chunks = list(
         wr.athena.read_sql_query(
@@ -342,36 +380,34 @@ def test_get_s3_output_not_called_for_managed_results():
         manifest_location=None,
         raw_payload={},
     )
-    with patch(
-        "awswrangler.athena._read._get_workgroup_config",
-        return_value=wr.athena._utils._WorkGroupConfig(
-            enforced=False, s3_output=None, encryption=None, kms_key=None, managed_results=True
-        ),
-    ):
-        with patch("awswrangler.athena._read._get_s3_output") as mock_get_s3_output:
-            with patch("awswrangler.athena._read._start_query_execution", return_value="query-1"):
-                with patch("awswrangler.athena._read._get_query_metadata", return_value=query_metadata):
-                    with patch("awswrangler.athena._read._fetch_api_result", return_value=pd.DataFrame()) as mock_fetch:
-                        wr.athena._read._resolve_query_without_cache_regular(
-                            sql="SELECT 1",
-                            database="my_db",
-                            data_source=None,
-                            s3_output=None,
-                            keep_files=True,
-                            chunksize=None,
-                            categories=None,
-                            encryption=None,
-                            workgroup="managed-wg",
-                            kms_key=None,
-                            use_threads=False,
-                            athena_query_wait_polling_delay=0.1,
-                            s3_additional_kwargs=None,
-                            boto3_session=None,
-                            execution_params=None,
-                            result_reuse_configuration=None,
-                            dtype_backend="numpy_nullable",
-                            client_request_token=None,
-                        )
+    wg_config = wr.athena._utils._WorkGroupConfig(
+        enforced=False, s3_output=None, encryption=None, kms_key=None, managed_results=True
+    )
+    with patch("awswrangler.athena._read._get_s3_output") as mock_get_s3_output:
+        with patch("awswrangler.athena._read._start_query_execution", return_value="query-1"):
+            with patch("awswrangler.athena._read._get_query_metadata", return_value=query_metadata):
+                with patch("awswrangler.athena._read._fetch_api_result", return_value=pd.DataFrame()) as mock_fetch:
+                    wr.athena._read._resolve_query_without_cache_regular(
+                        sql="SELECT 1",
+                        wg_config=wg_config,
+                        database="my_db",
+                        data_source=None,
+                        s3_output=None,
+                        keep_files=True,
+                        chunksize=None,
+                        categories=None,
+                        encryption=None,
+                        workgroup="managed-wg",
+                        kms_key=None,
+                        use_threads=False,
+                        athena_query_wait_polling_delay=0.1,
+                        s3_additional_kwargs=None,
+                        boto3_session=None,
+                        execution_params=None,
+                        result_reuse_configuration=None,
+                        dtype_backend="numpy_nullable",
+                        client_request_token=None,
+                    )
     mock_get_s3_output.assert_not_called()
     mock_fetch.assert_called_once()
 
@@ -2281,7 +2317,7 @@ def test_read_sql_query_ctas_write_compression(path, glue_database, glue_table, 
     )
 
     with patch(
-        "awswrangler.athena._read.create_ctas_table", wraps=wr.athena.create_ctas_table
+        "awswrangler.athena._read._create_ctas_table", wraps=wr.athena._utils._create_ctas_table
     ) as mock_create_ctas_table:
         wr.athena.read_sql_query(
             sql=f"SELECT * FROM {glue_table}",
