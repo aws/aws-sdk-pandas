@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import contextlib
 import json
 import logging
 import uuid
@@ -156,16 +157,23 @@ def _to_df(
     return _apply_query_metadata(df=df, query_metadata=query_metadata)
 
 
-def _open_result_stream(query_execution_id: str, boto3_session: boto3.Session | None) -> pa.RecordBatchStreamReader:
+@contextlib.contextmanager
+def _open_result_stream(
+    query_execution_id: str, boto3_session: boto3.Session | None
+) -> Iterator[pa.RecordBatchStreamReader]:
     client_athena: Any = _utils.client(service_name="athena", session=boto3_session)
     response = client_athena.get_query_result_stream(QueryExecutionId=query_execution_id)
-    content_type: str | None = response.get("ContentType")
-    if content_type and not content_type.startswith(_ARROW_STREAM_CONTENT_TYPE):
-        raise exceptions.UnsupportedType(
-            f"Unexpected content type {content_type!r} returned by GetQueryResultStream, "
-            f"expected {_ARROW_STREAM_CONTENT_TYPE!r}."
-        )
-    return pa.ipc.open_stream(response["Body"])
+    body = response["Body"]
+    try:
+        content_type: str | None = response.get("ContentType")
+        if content_type and not content_type.startswith(_ARROW_STREAM_CONTENT_TYPE):
+            raise exceptions.UnsupportedType(
+                f"Unexpected content type {content_type!r} returned by GetQueryResultStream, "
+                f"expected {_ARROW_STREAM_CONTENT_TYPE!r}."
+            )
+        yield pa.ipc.open_stream(body)
+    finally:
+        body.close()
 
 
 def _iter_dataframes(
@@ -225,9 +233,9 @@ def _fetch_stream_result(
     _logger.debug("Reading results of %s with GetQueryResultStream", query_metadata.execution_id)
 
     if chunksize is None or chunksize is False:
-        reader = _open_result_stream(query_metadata.execution_id, boto3_session)
-        schema = _normalize_schema(reader.schema)
-        batches = [_normalize_batch(b) for b in reader]
+        with _open_result_stream(query_metadata.execution_id, boto3_session) as reader:
+            schema = _normalize_schema(reader.schema)
+            batches = [_normalize_batch(b) for b in reader]
         return _to_df(batches, schema, query_metadata, to_pandas_kwargs, categories)
 
     rows_per_chunk: int | None = None if chunksize is True else int(chunksize)
@@ -235,8 +243,8 @@ def _fetch_stream_result(
         raise exceptions.InvalidArgumentValue("chunksize must be a positive integer.")
 
     def _generator() -> Iterator[pd.DataFrame]:
-        reader = _open_result_stream(query_metadata.execution_id, boto3_session)
-        schema = _normalize_schema(reader.schema)
-        yield from _iter_dataframes(reader, schema, query_metadata, to_pandas_kwargs, categories, rows_per_chunk)
+        with _open_result_stream(query_metadata.execution_id, boto3_session) as reader:
+            schema = _normalize_schema(reader.schema)
+            yield from _iter_dataframes(reader, schema, query_metadata, to_pandas_kwargs, categories, rows_per_chunk)
 
     return _generator()

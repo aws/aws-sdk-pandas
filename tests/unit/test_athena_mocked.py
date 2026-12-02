@@ -5,7 +5,7 @@ import uuid
 import warnings
 from datetime import datetime, timezone
 from decimal import Decimal
-from typing import Any
+from typing import Any, Generator
 from unittest.mock import MagicMock, patch
 
 import botocore.exceptions
@@ -345,6 +345,29 @@ def test_fetch_stream_result_rejects_other_content_types() -> None:
     body, _ = _numbers_stream(1)
     with pytest.raises(exceptions.UnsupportedType):
         _fetch(_FakeAthenaClient(body, content_type="text/csv"), chunksize=None)
+    assert body.closed
+
+
+def test_fetch_stream_result_closes_body_after_reading() -> None:
+    body, _ = _numbers_stream(10)
+    _fetch(_FakeAthenaClient(body), chunksize=None)
+    assert body.closed
+
+
+def test_fetch_stream_result_closes_body_when_iteration_is_abandoned() -> None:
+    body, _ = _numbers_stream(5000)
+    with patch("awswrangler._utils.client", return_value=_FakeAthenaClient(body)):
+        dfs = _result_stream._fetch_stream_result(
+            query_metadata=_metadata(_payload(_DUCKDB, managed=True)),
+            chunksize=1000,
+            use_threads=False,
+            boto3_session=None,
+        )
+        assert isinstance(dfs, Generator)
+        next(dfs)
+        assert not body.closed
+        dfs.close()
+    assert body.closed
 
 
 def test_fetch_select_result_uses_stream_for_duckdb_managed_results() -> None:
