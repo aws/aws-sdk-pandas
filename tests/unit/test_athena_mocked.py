@@ -325,10 +325,19 @@ def test_fetch_stream_result_empty_is_typed() -> None:
     assert dfs[0].empty
 
 
+def test_fetch_stream_result_categories() -> None:
+    body, _ = _numbers_stream(5000)
+    df = _fetch(_FakeAthenaClient(body), chunksize=None, categories=["s", "i"])
+    assert isinstance(df["s"].dtype, pd.CategoricalDtype)
+    assert df["s"].cat.categories.tolist() == ["x"]
+    assert isinstance(df["i"].dtype, pd.CategoricalDtype)
+    assert df["i"].tolist() == list(range(5000))
+
+
 def test_fetch_stream_result_categories_and_pyarrow_backend() -> None:
     body, _ = _numbers_stream(10)
     df = _fetch(_FakeAthenaClient(body), chunksize=None, categories=["s"], dtype_backend="pyarrow")
-    assert isinstance(df["s"].dtype, pd.CategoricalDtype)
+    assert df["s"].dtype == pd.ArrowDtype(pa.dictionary(pa.int32(), pa.string()))
     assert df["i"].dtype == pd.ArrowDtype(pa.int64())
 
 
