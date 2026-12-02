@@ -17,16 +17,13 @@ from typing_extensions import Literal
 from awswrangler import _data_types, _utils, exceptions
 from awswrangler._arrow import _table_to_df
 from awswrangler.athena._utils import _apply_query_metadata, _QueryMetadata
+from awswrangler.s3._read_parquet import BATCH_READ_BLOCK_SIZE
 
 _logger: logging.Logger = logging.getLogger(__name__)
 
 _ARROW_STREAM_CONTENT_TYPE = "application/vnd.apache.arrow.stream"
 _EXTENSION_NAME_KEY = b"ARROW:extension:name"
 _EXTENSION_METADATA_KEY = b"ARROW:extension:metadata"
-
-# When iterating with chunksize=True, record batches (2048 rows each from Athena DuckDB) are coalesced
-# into DataFrames of roughly this size to avoid producing a very large number of tiny DataFrames.
-_CHUNK_TARGET_BYTES = 128 * 1024 * 1024
 
 
 def _child_types(data_type: pa.DataType) -> list[pa.DataType]:
@@ -182,22 +179,13 @@ def _iter_dataframes(
     query_metadata: _QueryMetadata,
     to_pandas_kwargs: dict[str, Any],
     categories: list[str] | None,
-    chunksize: int | None,
+    chunksize: int,
 ) -> Iterator[pd.DataFrame]:
     pending: list[pa.RecordBatch] = []
     pending_rows = 0
-    pending_bytes = 0
     yielded = False
     for raw_batch in reader:
         batch = _normalize_batch(raw_batch)
-        if chunksize is None:
-            pending.append(batch)
-            pending_bytes += batch.nbytes
-            if pending_bytes >= _CHUNK_TARGET_BYTES:
-                yield _to_df(pending, schema, query_metadata, to_pandas_kwargs, categories)
-                yielded = True
-                pending, pending_bytes = [], 0
-            continue
         offset = 0
         while offset < batch.num_rows:
             take = min(chunksize - pending_rows, batch.num_rows - offset)
@@ -225,7 +213,7 @@ def _fetch_stream_result(
     """Fetch Athena DuckDB query results as Arrow IPC with ``GetQueryResultStream``.
 
     If ``chunksize`` is an integer, DataFrames of exactly that many rows are yielded (except the last one).
-    If ``chunksize`` is ``True``, record batches are coalesced into DataFrames of a size chosen for efficiency.
+    If ``chunksize`` is ``True``, DataFrames of 65,536 rows are yielded, as when reading Parquet files.
     """
     to_pandas_kwargs = _data_types.pyarrow2pandas_defaults(
         use_threads=use_threads, kwargs=pyarrow_additional_kwargs, dtype_backend=dtype_backend
@@ -238,8 +226,8 @@ def _fetch_stream_result(
             batches = [_normalize_batch(b) for b in reader]
         return _to_df(batches, schema, query_metadata, to_pandas_kwargs, categories)
 
-    rows_per_chunk: int | None = None if chunksize is True else int(chunksize)
-    if rows_per_chunk is not None and rows_per_chunk < 1:
+    rows_per_chunk = BATCH_READ_BLOCK_SIZE if chunksize is True else int(chunksize)
+    if rows_per_chunk < 1:
         raise exceptions.InvalidArgumentValue("chunksize must be a positive integer.")
 
     def _generator() -> Iterator[pd.DataFrame]:
