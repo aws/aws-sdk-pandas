@@ -56,6 +56,9 @@ class _QueryMetadata(NamedTuple):
     manifest_location: str | None
     raw_payload: "QueryExecutionTypeDef"
     decimal_types: dict[str, str] | None = None
+    # Explicit list of S3 data files produced by the query. Used for COPY on Athena DuckDB, which doesn't write a data
+    # manifest, so the files are discovered by listing the output location instead.
+    data_paths: list[str] | None = None
 
 
 class _WorkGroupConfig(NamedTuple):
@@ -64,6 +67,47 @@ class _WorkGroupConfig(NamedTuple):
     encryption: str | None
     kms_key: str | None
     managed_results: bool
+    duckdb: bool = False
+
+
+_DUCKDB_ENGINE_NAME: str = "DuckDB"
+
+
+def _is_duckdb_engine(engine_version: Any) -> bool:
+    """Return True if an Athena ``EngineVersion`` structure refers to the Athena DuckDB engine."""
+    if not engine_version:
+        return False
+    name = engine_version.get("EffectiveEngineVersion") or engine_version.get("SelectedEngineVersion") or ""
+    return str(name).strip().lower() == _DUCKDB_ENGINE_NAME.lower()
+
+
+def _is_duckdb_query_execution(query_execution: Any) -> bool:
+    """Return True if a ``QueryExecution`` payload ran on the Athena DuckDB engine."""
+    return _is_duckdb_engine(query_execution.get("EngineVersion"))
+
+
+def _has_managed_query_results(query_execution: Any) -> bool:
+    """Return True if a ``QueryExecution`` payload stored its results in Athena managed storage."""
+    managed_config = query_execution.get("ManagedQueryResultsConfiguration") or {}
+    return bool(managed_config.get("Enabled", False))
+
+
+def _supports_result_stream(boto3_session: boto3.Session | None = None) -> bool:
+    """Return True if the installed botocore exposes the Athena ``GetQueryResultStream`` API."""
+    client_athena = _utils.client(service_name="athena", session=boto3_session)
+    return hasattr(client_athena, "get_query_result_stream")
+
+
+def _uses_result_stream(query_execution: Any, boto3_session: boto3.Session | None = None) -> bool:
+    """Return True if results for the query execution should be fetched with ``GetQueryResultStream``.
+
+    The API is only available for queries that ran on Athena DuckDB in a workgroup with managed query results.
+    """
+    return (
+        _is_duckdb_query_execution(query_execution)
+        and _has_managed_query_results(query_execution)
+        and _supports_result_stream(boto3_session)
+    )
 
 
 def _get_s3_output(
@@ -137,6 +181,10 @@ def _start_query_execution(
         args["ExecutionParameters"] = execution_params
 
     if result_reuse_configuration:
+        if wg_config.duckdb:
+            raise exceptions.InvalidArgumentCombination(
+                "Using `result_reuse_configuration` is not supported on Athena DuckDB workgroups."
+            )
         if wg_config.managed_results:
             raise exceptions.InvalidArgumentCombination(
                 "Using `result_reuse_configuration` is not supported with managed query results workgroups."
@@ -156,33 +204,51 @@ def _start_query_execution(
     return response["QueryExecutionId"]
 
 
-def _get_workgroup_config(session: boto3.Session | None = None, workgroup: str = "primary") -> _WorkGroupConfig:
+def _get_workgroup_config(session: boto3.Session | None = None, workgroup: str | None = "primary") -> _WorkGroupConfig:
     enforced: bool
     wg_s3_output: str | None
     wg_encryption: str | None
     wg_kms_key: str | None
     wg_managed_results: bool
+    wg_duckdb: bool
 
-    enforced, wg_s3_output, wg_encryption, wg_kms_key, wg_managed_results = False, None, None, None, False
+    enforced, wg_s3_output, wg_encryption, wg_kms_key, wg_managed_results, wg_duckdb = (
+        False,
+        None,
+        None,
+        None,
+        False,
+        False,
+    )
+    res: dict[str, Any] | None = None
     if workgroup is not None:
         res = get_work_group(workgroup=workgroup, boto3_session=session)
-        enforced = res["WorkGroup"]["Configuration"]["EnforceWorkGroupConfiguration"]
-        config: dict[str, Any] = res["WorkGroup"]["Configuration"].get("ResultConfiguration")
+    else:
+        primary_workgroup = get_work_group(workgroup="primary", boto3_session=session)
+        primary_is_duckdb = _is_duckdb_engine(
+            primary_workgroup["WorkGroup"].get("Configuration", {}).get("EngineVersion")
+        )
+        if primary_is_duckdb:
+            res = primary_workgroup
+    if res is not None:
+        wg_configuration: dict[str, Any] = res["WorkGroup"].get("Configuration", {})
+        enforced = wg_configuration.get("EnforceWorkGroupConfiguration", False)
+        config: dict[str, Any] | None = wg_configuration.get("ResultConfiguration")
         if config is not None:
             wg_s3_output = config.get("OutputLocation")
             encrypt_config: dict[str, str] | None = config.get("EncryptionConfiguration")
             wg_encryption = None if encrypt_config is None else encrypt_config.get("EncryptionOption")
             wg_kms_key = None if encrypt_config is None else encrypt_config.get("KmsKey")
-        managed_config: dict[str, Any] | None = res["WorkGroup"]["Configuration"].get(
-            "ManagedQueryResultsConfiguration"
-        )
+        managed_config: dict[str, Any] | None = wg_configuration.get("ManagedQueryResultsConfiguration")
         wg_managed_results = managed_config is not None and managed_config.get("Enabled", False)
+        wg_duckdb = _is_duckdb_engine(wg_configuration.get("EngineVersion"))
     wg_config: _WorkGroupConfig = _WorkGroupConfig(
         enforced=enforced,
         s3_output=wg_s3_output,
         encryption=wg_encryption,
         kms_key=wg_kms_key,
         managed_results=wg_managed_results,
+        duckdb=wg_duckdb,
     )
     _logger.debug("Workgroup config:\n%s", wg_config)
     return wg_config
@@ -240,6 +306,22 @@ def _parse_describe_table(df: pd.DataFrame) -> pd.DataFrame:
     return pd.DataFrame(data=target_df_dict)
 
 
+def _get_result_column_types(
+    query_execution_id: str,
+    query_execution_payload: "QueryExecutionTypeDef",
+    boto3_session: boto3.Session | None,
+) -> dict[str, str]:
+    if _uses_result_stream(query_execution_payload, boto3_session=boto3_session):
+        # GetQueryResultStream returns typed Arrow data, so the column type lookup is not needed.
+        return {}
+    if _is_duckdb_query_execution(query_execution_payload) and (
+        query_execution_payload.get("SubstatementType") == "COPY_TO"
+    ):
+        # COPY queries on Athena DuckDB have no result set
+        return {}
+    return get_query_columns_types(query_execution_id=query_execution_id, boto3_session=boto3_session)
+
+
 def _get_query_metadata(
     query_execution_id: str,
     boto3_session: boto3.Session | None = None,
@@ -265,8 +347,10 @@ def _get_query_metadata(
                 athena_query_wait_polling_delay=athena_query_wait_polling_delay,
             ),
         )
-    cols_types: dict[str, str] = get_query_columns_types(
-        query_execution_id=query_execution_id, boto3_session=boto3_session
+    cols_types: dict[str, str] = _get_result_column_types(
+        query_execution_id=query_execution_id,
+        query_execution_payload=_query_execution_payload,
+        boto3_session=boto3_session,
     )
     _logger.debug("Casting query column types: %s", cols_types)
     dtype: dict[str, str] = {}
@@ -465,6 +549,18 @@ def get_query_columns_types(query_execution_id: str, boto3_session: boto3.Sessio
     )
 
 
+def _get_data_manifest(query_execution_id: str, boto3_session: boto3.Session | None = None) -> list[str]:
+    """Get the S3 paths of the files written by a CTAS or UNLOAD query, from its data manifest.
+
+    The manifest is read with ``GetQueryResults``, as in workgroups with managed query results it isn't written to S3.
+    """
+    client_athena = _utils.client(service_name="athena", session=boto3_session)
+    pages = client_athena.get_paginator("get_query_results").paginate(
+        QueryExecutionId=query_execution_id, QueryResultType="DATA_MANIFEST"
+    )
+    return [row["Data"][0]["VarCharValue"] for page in pages for row in page["ResultSet"]["Rows"]]
+
+
 def create_athena_bucket(boto3_session: boto3.Session | None = None) -> str:
     """Create the default Athena bucket if it doesn't exist.
 
@@ -585,10 +681,17 @@ def repair_table(
     >>> query_final_state = wr.athena.repair_table(table='...', database='...')
 
     """
+    wg_config = _get_workgroup_config(session=boto3_session, workgroup=workgroup)
+    if wg_config.duckdb:
+        raise exceptions.InvalidArgumentValue(
+            "MSCK REPAIR TABLE is not supported on Athena DuckDB. Add the partitions to the Glue Data Catalog, "
+            "e.g. with wr.catalog.add_parquet_partitions() or wr.catalog.add_csv_partitions()."
+        )
     query = f"MSCK REPAIR TABLE `{table}`;"
     if (database is not None) and (not database.startswith("`")):
         database = f"`{database}`"
-    query_id = _executions.start_query_execution(
+    query_id = _start_query_execution(
+        wg_config=wg_config,
         sql=query,
         database=database,
         data_source=data_source,
@@ -624,7 +727,8 @@ def describe_table(
     """Show the list of columns, including partition columns: 'DESCRIBE table;'.
 
     Shows the list of columns, including partition columns, for the named column.
-    The result of this function will be equal to `wr.catalog.table`.
+    The result of this function will be equal to `wr.catalog.table`, except that on Athena DuckDB the column
+    types are DuckDB's (e.g. ``INTEGER`` rather than ``int``).
 
     Note
     ----
@@ -663,10 +767,24 @@ def describe_table(
     >>> df_table = wr.athena.describe_table(table='my_table', database='default')
 
     """
+    wg_config = _get_workgroup_config(session=boto3_session, workgroup=workgroup)
+    if wg_config.duckdb:
+        return _describe_duckdb_table(
+            wg_config=wg_config,
+            table=table,
+            database=database or "default",
+            workgroup=workgroup,
+            s3_output=s3_output,
+            encryption=encryption,
+            kms_key=kms_key,
+            athena_query_wait_polling_delay=athena_query_wait_polling_delay,
+            boto3_session=boto3_session,
+        )
     query = f"DESCRIBE `{table}`;"
     if (database is not None) and (not database.startswith("`")):
         database = f"`{database}`"
-    query_id = _executions.start_query_execution(
+    query_id = _start_query_execution(
+        wg_config=wg_config,
         sql=query,
         database=database,
         s3_output=s3_output,
@@ -687,6 +805,194 @@ def describe_table(
         s3_additional_kwargs=s3_additional_kwargs,
     )
     return _parse_describe_table(raw_result)
+
+
+def _describe_duckdb_table(
+    wg_config: _WorkGroupConfig,
+    table: str,
+    database: str,
+    workgroup: str,
+    s3_output: str | None,
+    encryption: str | None,
+    kms_key: str | None,
+    athena_query_wait_polling_delay: float,
+    boto3_session: boto3.Session | None,
+) -> pd.DataFrame:
+    """Describe a table on Athena DuckDB, in the same format as on the Trino based engines.
+
+    Athena DuckDB's ``DESCRIBE`` returns DuckDB column types but no partition or comment information, which is
+    taken from the Glue Data Catalog instead.
+    """
+    query_id = _start_query_execution(
+        wg_config=wg_config,
+        sql=f"DESCRIBE {_quote_identifier(database)}.{_quote_identifier(table)}",
+        database=database,
+        s3_output=s3_output,
+        workgroup=workgroup,
+        encryption=encryption,
+        kms_key=kms_key,
+        boto3_session=boto3_session,
+    )
+    _executions.wait_query(
+        query_execution_id=query_id,
+        boto3_session=boto3_session,
+        athena_query_wait_polling_delay=athena_query_wait_polling_delay,
+    )
+    engine_column_types: dict[str | None, str | None] = {
+        column_name: column_type
+        for column_name, column_type, *_ in _get_query_result_rows(
+            query_execution_id=query_id, boto3_session=boto3_session
+        )
+    }
+    catalog_columns = catalog.table(database=database, table=table, boto3_session=boto3_session)
+    described = catalog_columns[catalog_columns["Column Name"].isin(engine_column_types)].copy()
+    described["Type"] = described["Column Name"].map(engine_column_types)
+    return described.reset_index(drop=True)
+
+
+def _get_query_result_rows(query_execution_id: str, boto3_session: boto3.Session | None) -> list[list[str | None]]:
+    """Read the rows of a (small) query result with ``GetQueryResults``, without the header row."""
+    client_athena = _utils.client(service_name="athena", session=boto3_session)
+    rows: list[list[str | None]] = []
+    for page in client_athena.get_paginator("get_query_results").paginate(QueryExecutionId=query_execution_id):
+        for row in page["ResultSet"]["Rows"]:
+            rows.append([cell.get("VarCharValue") for cell in row["Data"]])
+    return rows[1:]
+
+
+def _build_ctas_statement(
+    sql: str,
+    fully_qualified_name: str,
+    s3_output: str,
+    ctas_table: str,
+    wg_config: _WorkGroupConfig,
+    storage_format: str | None,
+    write_compression: str | None,
+    partitioning_info: list[str] | None,
+    bucketing_info: typing.BucketingInfoTuple | None,
+    field_delimiter: str | None,
+    schema_only: bool,
+) -> str:
+    """Build the CTAS statement for the workgroup's engine."""
+    if wg_config.duckdb:
+        return _build_duckdb_ctas_sql(
+            sql=sql,
+            fully_qualified_name=fully_qualified_name,
+            location=f"{s3_output}/{ctas_table}/",
+            storage_format=storage_format,
+            write_compression=write_compression,
+            partitioning_info=partitioning_info,
+            bucketing_info=bucketing_info,
+            field_delimiter=field_delimiter,
+            schema_only=schema_only,
+        )
+    workgroup_sets_table_location = wg_config.enforced and not wg_config.managed_results
+    return _build_ctas_sql(
+        sql=sql,
+        fully_qualified_name=fully_qualified_name,
+        s3_output=s3_output,
+        ctas_table=ctas_table,
+        include_external_location=not workgroup_sets_table_location,
+        storage_format=storage_format,
+        write_compression=write_compression,
+        partitioning_info=partitioning_info,
+        bucketing_info=bucketing_info,
+        field_delimiter=field_delimiter,
+        schema_only=schema_only,
+    )
+
+
+def _build_ctas_sql(
+    sql: str,
+    fully_qualified_name: str,
+    s3_output: str,
+    ctas_table: str,
+    include_external_location: bool,
+    storage_format: str | None,
+    write_compression: str | None,
+    partitioning_info: list[str] | None,
+    bucketing_info: typing.BucketingInfoTuple | None,
+    field_delimiter: str | None,
+    schema_only: bool,
+) -> str:
+    """Build a CTAS statement."""
+    external_location_str: str = (
+        f"    external_location = '{s3_output}/{ctas_table}',\n" if include_external_location and s3_output else ""
+    )
+
+    # At least one property must be specified within `WITH()` in the query. We default to `PARQUET` for `storage_format`
+    storage_format_str: str = f"""    format = '{storage_format.upper() if storage_format else "PARQUET"}'"""
+    write_compression_str: str = (
+        f"    write_compression = '{write_compression.upper()}',\n" if write_compression else ""
+    )
+    partitioning_str: str = f"    partitioned_by = ARRAY{partitioning_info},\n" if partitioning_info else ""
+    bucketing_str: str = (
+        f"    bucketed_by = ARRAY{bucketing_info[0]},\n    bucket_count = {bucketing_info[1]},\n"
+        if bucketing_info
+        else ""
+    )
+    field_delimiter_str: str = f"    field_delimiter = '{field_delimiter}',\n" if field_delimiter else ""
+    schema_only_str: str = "\nWITH NO DATA" if schema_only else ""
+
+    ctas_sql = (
+        f"CREATE TABLE {fully_qualified_name}\n"
+        f"WITH(\n"
+        f"{external_location_str}"
+        f"{partitioning_str}"
+        f"{bucketing_str}"
+        f"{field_delimiter_str}"
+        f"{write_compression_str}"
+        f"{storage_format_str}"
+        f")\n"
+        f"AS {sql}"
+        f"{schema_only_str}"
+    )
+    return ctas_sql
+
+
+def _build_duckdb_ctas_sql(
+    sql: str,
+    fully_qualified_name: str,
+    location: str,
+    storage_format: str | None,
+    write_compression: str | None,
+    partitioning_info: list[str] | None,
+    bucketing_info: typing.BucketingInfoTuple | None,
+    field_delimiter: str | None,
+    schema_only: bool,
+) -> str:
+    """Build a CTAS statement for the Athena DuckDB engine.
+
+    Athena DuckDB requires the table type and location to be specified, partitioning is expressed with a
+    ``PARTITIONED BY`` clause, and bucketed tables can't be written.
+    """
+    if bucketing_info:
+        raise exceptions.InvalidArgumentCombination("Bucketing is not supported by CTAS queries on Athena DuckDB.")
+    options: list[str] = [
+        "type = 'HIVE'",
+        f"location = '{_escape_sql_string_literal(location)}'",
+        f"format = '{storage_format.upper() if storage_format else 'PARQUET'}'",
+    ]
+    if write_compression:
+        options.append(f"write_compression = '{write_compression.upper()}'")
+    if field_delimiter:
+        options.append(f"delimiter = '{_escape_sql_string_literal(field_delimiter)}'")
+    partitioning_str: str = (
+        "PARTITIONED BY (" + ", ".join(_quote_identifier(c) for c in partitioning_info) + ")\n"
+        if partitioning_info
+        else ""
+    )
+    options_str = ",\n".join(f"    {o}" for o in options)
+    schema_only_str: str = "\nWITH NO DATA" if schema_only else ""
+    return f"CREATE TABLE {fully_qualified_name}\n{partitioning_str}WITH (\n{options_str}\n)\nAS {sql}{schema_only_str}"
+
+
+def _escape_sql_string_literal(value: str) -> str:
+    return value.replace("'", "''")
+
+
+def _quote_identifier(identifier: str) -> str:
+    return '"' + identifier.replace('"', '""') + '"'
 
 
 @apply_configs
@@ -717,6 +1023,9 @@ def create_ctas_table(
     """Create a new table populated with the results of a SELECT query.
 
     https://docs.aws.amazon.com/athena/latest/ug/create-table-as.html
+
+    On Athena DuckDB workgroups a Hive table is always created at ``{s3_output}/{ctas_table}/``,
+    and bucketing is not supported.
 
     Parameters
     ----------
@@ -820,6 +1129,59 @@ def create_ctas_table(
     ... )
 
     """
+    wg_config: _WorkGroupConfig = _get_workgroup_config(session=boto3_session, workgroup=workgroup)
+    return _create_ctas_table(
+        sql=sql,
+        database=database,
+        ctas_table=ctas_table,
+        ctas_database=ctas_database,
+        s3_output=s3_output,
+        storage_format=storage_format,
+        write_compression=write_compression,
+        partitioning_info=partitioning_info,
+        bucketing_info=bucketing_info,
+        field_delimiter=field_delimiter,
+        schema_only=schema_only,
+        workgroup=workgroup,
+        data_source=data_source,
+        encryption=encryption,
+        kms_key=kms_key,
+        categories=categories,
+        wait=wait,
+        athena_query_wait_polling_delay=athena_query_wait_polling_delay,
+        execution_params=execution_params,
+        params=params,
+        paramstyle=paramstyle,
+        boto3_session=boto3_session,
+        wg_config=wg_config,
+    )
+
+
+def _create_ctas_table(
+    sql: str,
+    wg_config: _WorkGroupConfig,
+    database: str | None = None,
+    ctas_table: str | None = None,
+    ctas_database: str | None = None,
+    s3_output: str | None = None,
+    storage_format: str | None = None,
+    write_compression: str | None = None,
+    partitioning_info: list[str] | None = None,
+    bucketing_info: typing.BucketingInfoTuple | None = None,
+    field_delimiter: str | None = None,
+    schema_only: bool = False,
+    workgroup: str | None = "primary",
+    data_source: str | None = None,
+    encryption: str | None = None,
+    kms_key: str | None = None,
+    categories: list[str] | None = None,
+    wait: bool = False,
+    athena_query_wait_polling_delay: float = _QUERY_WAIT_POLLING_DELAY,
+    execution_params: list[str] | None = None,
+    params: dict[str, Any] | list[str] | None = None,
+    paramstyle: Literal["qmark", "named"] = "named",
+    boto3_session: boto3.Session | None = None,
+) -> dict[str, str | _QueryMetadata]:
     ctas_table = catalog.sanitize_table_name(ctas_table) if ctas_table else f"temp_table_{uuid.uuid4().hex}"
     ctas_database = ctas_database if ctas_database else database
 
@@ -842,40 +1204,20 @@ def create_ctas_table(
 
     fully_qualified_name = f'"{ctas_database}"."{ctas_table}"'
 
-    wg_config: _WorkGroupConfig = _get_workgroup_config(session=boto3_session, workgroup=workgroup)
     s3_output = _get_s3_output(s3_output=s3_output, wg_config=wg_config, boto3_session=boto3_session)
     s3_output = s3_output[:-1] if s3_output[-1] == "/" else s3_output
-    # If the workgroup enforces an external location, then it overrides the user supplied argument
-    external_location_str: str = (
-        f"    external_location = '{s3_output}/{ctas_table}',\n" if (not wg_config.enforced) and (s3_output) else ""
-    )
-
-    # At least one property must be specified within `WITH()` in the query. We default to `PARQUET` for `storage_format`
-    storage_format_str: str = f"""    format = '{storage_format.upper() if storage_format else "PARQUET"}'"""
-    write_compression_str: str = (
-        f"    write_compression = '{write_compression.upper()}',\n" if write_compression else ""
-    )
-    partitioning_str: str = f"    partitioned_by = ARRAY{partitioning_info},\n" if partitioning_info else ""
-    bucketing_str: str = (
-        f"    bucketed_by = ARRAY{bucketing_info[0]},\n    bucket_count = {bucketing_info[1]},\n"
-        if bucketing_info
-        else ""
-    )
-    field_delimiter_str: str = f"    field_delimiter = '{field_delimiter}',\n" if field_delimiter else ""
-    schema_only_str: str = "\nWITH NO DATA" if schema_only else ""
-
-    ctas_sql = (
-        f"CREATE TABLE {fully_qualified_name}\n"
-        f"WITH(\n"
-        f"{external_location_str}"
-        f"{partitioning_str}"
-        f"{bucketing_str}"
-        f"{field_delimiter_str}"
-        f"{write_compression_str}"
-        f"{storage_format_str}"
-        f")\n"
-        f"AS {sql}"
-        f"{schema_only_str}"
+    ctas_sql = _build_ctas_statement(
+        sql=sql,
+        fully_qualified_name=fully_qualified_name,
+        s3_output=s3_output,
+        ctas_table=ctas_table,
+        wg_config=wg_config,
+        storage_format=storage_format,
+        write_compression=write_compression,
+        partitioning_info=partitioning_info,
+        bucketing_info=bucketing_info,
+        field_delimiter=field_delimiter,
+        schema_only=schema_only,
     )
     _logger.debug("ctas sql: %s", ctas_sql)
 
@@ -992,10 +1334,17 @@ def show_create_table(
     >>> df_table = wr.athena.show_create_table(table='my_table', database='default')
 
     """
+    wg_config = _get_workgroup_config(session=boto3_session, workgroup=workgroup)
+    if wg_config.duckdb:
+        raise exceptions.InvalidArgumentValue(
+            "SHOW CREATE TABLE is not supported on Athena DuckDB. Use wr.athena.generate_create_query(), "
+            "which generates the statement from the Glue Data Catalog."
+        )
     query = f"SHOW CREATE TABLE `{table}`;"
     if (database is not None) and (not database.startswith("`")):
         database = f"`{database}`"
-    query_id = _executions.start_query_execution(
+    query_id = _start_query_execution(
+        wg_config=wg_config,
         sql=query,
         database=database,
         s3_output=s3_output,
@@ -1074,6 +1423,9 @@ def generate_create_query(
     table_detail = client_glue.get_table(**_catalog_id(catalog_id=catalog_id, DatabaseName=database, Name=table))[
         "Table"
     ]
+    is_duckdb_view = table_detail.get("Parameters", {}).get("duckdb_view") == "true"
+    if table_detail["TableType"] == "VIRTUAL_VIEW" and is_duckdb_view:
+        return f"""CREATE OR REPLACE VIEW "{table}" AS \n{table_detail["ViewOriginalText"].strip()}"""
     if table_detail["TableType"] == "VIRTUAL_VIEW":
         glue_base64_query: str = table_detail["ViewOriginalText"].replace("/* Presto View: ", "").replace(" */", "")
         glue_query: str = json.loads(base64.b64decode(glue_base64_query))["originalSql"]

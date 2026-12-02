@@ -464,8 +464,10 @@ def ensure_athena_query_metadata(df, ctas_approach=True, encrypted=False):
     assert df.query_metadata["Status"]["CompletionDateTime"] is not None
     assert df.query_metadata["Statistics"] is not None
     assert df.query_metadata["WorkGroup"] is not None
-    assert df.query_metadata["ResultConfiguration"]["OutputLocation"] is not None
-    if ctas_approach:
+    has_managed_results = df.query_metadata.get("ManagedQueryResultsConfiguration", {}).get("Enabled", False)
+    if not has_managed_results:
+        assert df.query_metadata["ResultConfiguration"]["OutputLocation"] is not None
+    if ctas_approach and not has_managed_results:
         assert df.query_metadata["Statistics"]["DataManifestLocation"] is not None
 
 
@@ -531,6 +533,9 @@ def validate_workgroup_key(workgroup):
     return True
 
 
+ATHENA_ENGINE_V3 = {"SelectedEngineVersion": "Athena engine version 3"}
+ATHENA_ENGINE_DUCKDB = {"SelectedEngineVersion": "DuckDB"}
+
 _CONFIGURATION_UPDATE_KEYS = {
     "ResultConfiguration": "ResultConfigurationUpdates",
     "ManagedQueryResultsConfiguration": "ManagedQueryResultsConfigurationUpdates",
@@ -540,7 +545,9 @@ _CONFIGURATION_UPDATE_KEYS = {
 def _workgroup_config_matches(actual: dict[str, Any], expected: dict[str, Any]) -> bool:
     for key, expected_value in expected.items():
         actual_value = actual.get(key)
-        if isinstance(expected_value, dict):
+        if key == "EngineVersion":
+            actual_value = {"SelectedEngineVersion": (actual_value or {}).get("SelectedEngineVersion")}
+        elif isinstance(expected_value, dict):
             actual_value = {k: (actual_value or {}).get(k) for k in expected_value}
         if actual_value != expected_value:
             return False
