@@ -33,7 +33,6 @@ from awswrangler.catalog._utils import _catalog_id
 
 from . import _executions
 from ._cache import _cache_manager, _LocalMetadataCacheManager
-from ._engine import _is_duckdb_engine
 
 if TYPE_CHECKING:
     from mypy_boto3_athena.type_defs import QueryExecutionTypeDef
@@ -66,6 +65,17 @@ class _WorkGroupConfig(NamedTuple):
     kms_key: str | None
     managed_results: bool
     duckdb: bool = False
+
+
+_DUCKDB_ENGINE_NAME: str = "DuckDB"
+
+
+def _is_duckdb_engine(engine_version: Any) -> bool:
+    """Return True if an Athena ``EngineVersion`` structure refers to the Athena DuckDB engine."""
+    if not engine_version:
+        return False
+    name = engine_version.get("EffectiveEngineVersion") or engine_version.get("SelectedEngineVersion") or ""
+    return str(name).strip().lower() == _DUCKDB_ENGINE_NAME.lower()
 
 
 def _is_duckdb_query_execution(query_execution: Any) -> bool:

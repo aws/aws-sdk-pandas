@@ -15,7 +15,6 @@ import pytest
 
 from awswrangler import exceptions
 from awswrangler.athena import _read, _result_stream, _utils
-from awswrangler.athena._engine import _is_duckdb_engine
 
 _DUCKDB = {"SelectedEngineVersion": "DuckDB", "EffectiveEngineVersion": "DuckDB"}
 
@@ -156,7 +155,7 @@ def test_get_query_metadata_category_takes_precedence_over_decimal() -> None:
     ],
 )
 def test_is_duckdb_engine(engine_version: dict[str, str] | None, expected: bool) -> None:
-    assert _is_duckdb_engine(engine_version) is expected
+    assert _utils._is_duckdb_engine(engine_version) is expected
 
 
 def _work_group(engine: dict[str, str], managed: bool, output: str | None = None) -> dict[str, Any]:
