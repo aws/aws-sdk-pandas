@@ -690,7 +690,8 @@ def repair_table(
     query = f"MSCK REPAIR TABLE `{table}`;"
     if (database is not None) and (not database.startswith("`")):
         database = f"`{database}`"
-    query_id = _executions.start_query_execution(
+    query_id = _start_query_execution(
+        wg_config=wg_config,
         sql=query,
         database=database,
         data_source=data_source,
@@ -769,6 +770,7 @@ def describe_table(
     wg_config = _get_workgroup_config(session=boto3_session, workgroup=workgroup)
     if wg_config.duckdb:
         return _describe_duckdb_table(
+            wg_config=wg_config,
             table=table,
             database=database or "default",
             workgroup=workgroup,
@@ -781,7 +783,8 @@ def describe_table(
     query = f"DESCRIBE `{table}`;"
     if (database is not None) and (not database.startswith("`")):
         database = f"`{database}`"
-    query_id = _executions.start_query_execution(
+    query_id = _start_query_execution(
+        wg_config=wg_config,
         sql=query,
         database=database,
         s3_output=s3_output,
@@ -805,6 +808,7 @@ def describe_table(
 
 
 def _describe_duckdb_table(
+    wg_config: _WorkGroupConfig,
     table: str,
     database: str,
     workgroup: str,
@@ -819,7 +823,8 @@ def _describe_duckdb_table(
     Athena DuckDB's ``DESCRIBE`` returns DuckDB column types but no partition or comment information, which is
     taken from the Glue Data Catalog instead.
     """
-    query_id = _executions.start_query_execution(
+    query_id = _start_query_execution(
+        wg_config=wg_config,
         sql=f"DESCRIBE {_quote_identifier(database)}.{_quote_identifier(table)}",
         database=database,
         s3_output=s3_output,
@@ -1338,7 +1343,8 @@ def show_create_table(
     query = f"SHOW CREATE TABLE `{table}`;"
     if (database is not None) and (not database.startswith("`")):
         database = f"`{database}`"
-    query_id = _executions.start_query_execution(
+    query_id = _start_query_execution(
+        wg_config=wg_config,
         sql=query,
         database=database,
         s3_output=s3_output,
