@@ -466,6 +466,14 @@ def _resolve(**kwargs: Any) -> None:
     _read._resolve_query_without_cache(**args)
 
 
+def test_unload_approach_reads_parquet_in_batches_with_chunksize_true() -> None:
+    with patch.object(_read, "_resolve_query_without_cache_unload", return_value=iter([])) as unload:
+        _resolve(
+            wg_config=_wg_config(duckdb=False, managed=False), ctas_approach=False, unload_approach=True, chunksize=True
+        )
+    assert unload.call_args.kwargs["chunksize"] is True
+
+
 @pytest.mark.parametrize("managed", [True, False], ids=["managed-results", "s3-results"])
 @pytest.mark.parametrize("ctas_approach,unload_approach", [(True, False), (False, True), (False, False)])
 def test_duckdb_managed_results_always_use_regular_path(
