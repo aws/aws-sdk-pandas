@@ -650,6 +650,7 @@ def _resolve_query_without_cache_unload(
 
 def _resolve_query_without_cache_regular(
     sql: str,
+    wg_config: _WorkGroupConfig,
     database: str | None,
     data_source: str | None,
     s3_output: str | None,
@@ -668,10 +669,7 @@ def _resolve_query_without_cache_regular(
     dtype_backend: Literal["numpy_nullable", "pyarrow"] = "numpy_nullable",
     client_request_token: str | None = None,
     pyarrow_additional_kwargs: dict[str, Any] | None = None,
-    wg_config: _WorkGroupConfig | None = None,
 ) -> pd.DataFrame | Iterator[pd.DataFrame]:
-    if wg_config is None:
-        wg_config = _get_workgroup_config(session=boto3_session, workgroup=workgroup)
     if not wg_config.managed_results:
         s3_output = _get_s3_output(s3_output=s3_output, wg_config=wg_config, boto3_session=boto3_session)
         s3_output = s3_output[:-1] if s3_output[-1] == "/" else s3_output
@@ -815,6 +813,7 @@ def _resolve_query_without_cache(  # noqa: PLR0913, PLR0917
         )
     return _resolve_query_without_cache_regular(
         sql=sql,
+        wg_config=wg_config,
         database=database,
         data_source=data_source,
         s3_output=s3_output,
@@ -833,7 +832,6 @@ def _resolve_query_without_cache(  # noqa: PLR0913, PLR0917
         dtype_backend=dtype_backend,
         client_request_token=client_request_token,
         pyarrow_additional_kwargs=pyarrow_additional_kwargs,
-        wg_config=wg_config,
     )
 
 
