@@ -804,7 +804,7 @@ def _resolve_query_without_cache(  # noqa: PLR0913, PLR0917
             data_source=data_source,
             s3_output=s3_output,
             keep_files=keep_files,
-            chunksize=sys.maxsize if chunksize is True else chunksize,
+            chunksize=chunksize,
             categories=categories,
             encryption=encryption,
             kms_key=kms_key,
