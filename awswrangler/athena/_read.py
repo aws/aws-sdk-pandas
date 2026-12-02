@@ -1072,9 +1072,11 @@ def read_sql_query(
 
     **Athena DuckDB**
 
-    The engine is detected from the workgroup configuration. On Athena DuckDB workgroups the ``ctas_approach``
-    and ``unload_approach`` parameters are ignored. With managed query results, results are streamed as Apache
-    Arrow with the ``GetQueryResultStream`` API, which requires the ``athena:GetQueryResultStream`` IAM
+    The engine is detected twice. Before the query runs, the workgroup configuration decides whether
+    ``ctas_approach`` and ``unload_approach`` can be used; on Athena DuckDB workgroups they are ignored. After the
+    query has run, the engine and result configuration of the query execution decide how its results are read.
+    Results of queries that ran on Athena DuckDB with managed query results, including cached results, are streamed
+    as Apache Arrow with the ``GetQueryResultStream`` API, which requires the ``athena:GetQueryResultStream`` IAM
     permission.
 
     **There are three approaches available through ctas_approach and unload_approach parameters:**
@@ -1440,9 +1442,11 @@ def read_sql_table(
 
     **Athena DuckDB**
 
-    The engine is detected from the workgroup configuration. On Athena DuckDB workgroups the ``ctas_approach``
-    and ``unload_approach`` parameters are ignored. With managed query results, results are streamed as Apache
-    Arrow with the ``GetQueryResultStream`` API, which requires the ``athena:GetQueryResultStream`` IAM
+    The engine is detected twice. Before the query runs, the workgroup configuration decides whether
+    ``ctas_approach`` and ``unload_approach`` can be used; on Athena DuckDB workgroups they are ignored. After the
+    query has run, the engine and result configuration of the query execution decide how its results are read.
+    Results of queries that ran on Athena DuckDB with managed query results, including cached results, are streamed
+    as Apache Arrow with the ``GetQueryResultStream`` API, which requires the ``athena:GetQueryResultStream`` IAM
     permission.
 
     **There are three approaches available through ctas_approach and unload_approach parameters:**
