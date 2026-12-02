@@ -148,10 +148,11 @@ def _to_df(
     categories: list[str] | None,
 ) -> pd.DataFrame:
     table = pa.Table.from_batches(batches, schema=schema)
+    for column_name in categories or []:
+        if column_name in table.column_names:
+            column_index = table.column_names.index(column_name)
+            table = table.set_column(column_index, column_name, table[column_name].dictionary_encode())
     df = _table_to_df(table, kwargs=to_pandas_kwargs)
-    for col in categories or []:
-        if col in df.columns:
-            df[col] = df[col].astype("category")
     return _apply_query_metadata(df=df, query_metadata=query_metadata)
 
 
