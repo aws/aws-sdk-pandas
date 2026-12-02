@@ -504,7 +504,7 @@ def test_fetch_parquet_result_reads_files_from_data_manifest(managed: bool) -> N
 
 def test_fetch_parquet_result_rejects_data_manifest_paths_in_another_bucket() -> None:
     meta = _metadata(
-        _payload(managed=False, StatementType="DDL", Query="CREATE TABLE t AS SELECT 1"),
+        _payload(_V3, managed=False, StatementType="DDL", Query="CREATE TABLE t AS SELECT 1"),
         manifest_location="s3://bucket/query-id-manifest.csv",
     )
     with patch.object(_read, "_get_data_manifest", return_value=["s3://attacker-bucket/poison/file"]), patch.object(
