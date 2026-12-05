@@ -1,4 +1,5 @@
 import logging
+import time
 import uuid
 
 import boto3
@@ -61,15 +62,19 @@ def test_quicksight(
         tags={"foo": "boo"},
     )
 
-    ingestion_id = wr.quicksight.create_ingestion(f"{quicksight_dataset}-sql")
+    # Resolve the dataset id once: passing the name makes every ingestion call list all datasets in the
+    # account, and polling that way gets throttled by QuickSight.
+    dataset_id = wr.quicksight.get_dataset_id(f"{quicksight_dataset}-sql")
+    ingestion_id = wr.quicksight.create_ingestion(dataset_id=dataset_id)
     status = None
     while status not in ["FAILED", "COMPLETED", "CANCELLED"]:
-        status = wr.quicksight.describe_ingestion(ingestion_id, f"{quicksight_dataset}-sql")["IngestionStatus"]
+        time.sleep(2)
+        status = wr.quicksight.describe_ingestion(ingestion_id, dataset_id=dataset_id)["IngestionStatus"]
     assert status == "COMPLETED"
 
-    ingestion_id = wr.quicksight.create_ingestion(f"{quicksight_dataset}-sql")
-    wr.quicksight.cancel_ingestion(ingestion_id, f"{quicksight_dataset}-sql")
-    assert len(wr.quicksight.list_ingestions(f"{quicksight_dataset}-sql")) == 3
+    ingestion_id = wr.quicksight.create_ingestion(dataset_id=dataset_id)
+    wr.quicksight.cancel_ingestion(ingestion_id, dataset_id=dataset_id)
+    assert len(wr.quicksight.list_ingestions(dataset_id=dataset_id)) == 3
 
     wr.quicksight.list_groups()
     wr.quicksight.list_iam_policy_assignments()
