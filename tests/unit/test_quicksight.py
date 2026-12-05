@@ -84,9 +84,6 @@ def test_quicksight(
     wr.quicksight.get_dataset_ids(f"{quicksight_dataset}-sql")
     wr.quicksight.get_data_source_ids("test")
 
-    wr.quicksight.delete_all_datasets(regex_filter=f"{quicksight_dataset}-.*")
-    wr.quicksight.delete_all_data_sources(regex_filter=quicksight_datasource)
-
 
 def test_quicksight_delete_all_datasources_filter() -> None:
     resource_name_prefix = f"test-delete-sources-{uuid.uuid4()}"
