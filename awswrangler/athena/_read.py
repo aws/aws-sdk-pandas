@@ -23,6 +23,7 @@ from awswrangler.athena._utils import (
     _apply_formatter,
     _apply_query_metadata,
     _empty_dataframe_response,
+    _get_data_manifest,
     _get_query_metadata,
     _get_s3_output,
     _get_workgroup_config,
@@ -59,26 +60,20 @@ def _cast_geometry(df: pd.DataFrame, parse_geometry: list[str] = None):
     return geopandas.GeoDataFrame(df)
 
 
-def _extract_ctas_manifest_paths(path: str, boto3_session: boto3.Session | None = None) -> list[str]:
-    """Get the list of paths of the generated files.
+def _ensure_paths_in_manifest_bucket(paths: list[str], manifest_path: str) -> None:
+    """Raise if a path listed in a data manifest stored in S3 points at another bucket than the manifest.
 
-    Each path listed in the manifest is validated to point at the same bucket
-    as the manifest itself, so that a tampered manifest cannot redirect result
-    reads to an unrelated (attacker-controlled) S3 location.
+    Athena reads the manifest from S3 when it's returned by ``GetQueryResults``, so this prevents a tampered
+    manifest from redirecting result reads to an unrelated (attacker-controlled) S3 location.
     """
-    bucket_name, key_path = _utils.parse_path(path)
-    client_s3 = _utils.client(service_name="s3", session=boto3_session)
-    body: bytes = client_s3.get_object(Bucket=bucket_name, Key=key_path)["Body"].read()
-    paths = [x for x in body.decode("utf-8").split("\n") if x]
-    for p in paths:
-        manifest_entry_bucket, _ = _utils.parse_path(p)
-        if manifest_entry_bucket != bucket_name:
+    manifest_bucket, _ = _utils.parse_path(manifest_path)
+    for path in paths:
+        manifest_entry_bucket, _ = _utils.parse_path(path)
+        if manifest_entry_bucket != manifest_bucket:
             raise exceptions.InvalidArgumentValue(
-                f"CTAS manifest at {path} references an unexpected bucket "
+                f"Data manifest at {manifest_path} references an unexpected bucket "
                 f"'{manifest_entry_bucket}'. Refusing to follow to prevent result hijacking."
             )
-    _logger.debug("Read %d paths from manifest file in: %s", len(paths), path)
-    return paths
 
 
 def _fix_csv_types_generator(
@@ -164,13 +159,12 @@ def _fetch_parquet_result(
     ret: pd.DataFrame | Iterator[pd.DataFrame]
     chunked: bool | int = False if chunksize is None else chunksize
     _logger.debug("Chunked: %s", chunked)
-    if query_metadata.manifest_location is None:
-        return _empty_dataframe_response(bool(chunked), query_metadata)
-    manifest_path: str = query_metadata.manifest_location
-    metadata_path: str = manifest_path.replace("-manifest.csv", ".metadata")
-    _logger.debug("Manifest path: %s", manifest_path)
-    _logger.debug("Metadata path: %s", metadata_path)
-    paths: list[str] = _extract_ctas_manifest_paths(path=manifest_path, boto3_session=boto3_session)
+    paths = _get_data_manifest(query_execution_id=query_metadata.execution_id, boto3_session=boto3_session)
+    manifest_files: list[str] = []
+    if query_metadata.manifest_location is not None:
+        manifest_path: str = query_metadata.manifest_location
+        _ensure_paths_in_manifest_bucket(paths=paths, manifest_path=manifest_path)
+        manifest_files = [manifest_path, manifest_path.replace("-manifest.csv", ".metadata")]
     if not paths:
         if not temp_table_fqn:
             raise exceptions.EmptyDataFrame("Query would return untyped, empty dataframe.")
@@ -202,7 +196,7 @@ def _fetch_parquet_result(
         ret = _apply_query_metadata(df=ret, query_metadata=query_metadata)
     else:
         ret = _add_query_metadata_generator(dfs=ret, query_metadata=query_metadata)
-    paths_delete: list[str] = paths + [manifest_path, metadata_path]
+    paths_delete: list[str] = paths + manifest_files
     if chunked is False:
         if keep_files is False:
             s3.delete_objects(
