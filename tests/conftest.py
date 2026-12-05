@@ -316,7 +316,6 @@ def glue_table2(glue_database) -> str:
 def quicksight_datasource() -> str:
     name = f"test{str(uuid.uuid4())[:8]}"
     print(f"Quicksight Data Source: {name}")
-    wr.quicksight.delete_all_data_sources(regex_filter=name)
     yield name
     wr.quicksight.delete_all_data_sources(regex_filter=name)
     print(f"Quicksight Data Source: {name} deleted")
@@ -326,9 +325,10 @@ def quicksight_datasource() -> str:
 def quicksight_dataset() -> str:
     name = f"test{str(uuid.uuid4())[:8]}"
     print(f"Quicksight Dataset: {name}")
-    wr.quicksight.delete_all_datasets(regex_filter=name)
     yield name
-    wr.quicksight.delete_all_datasets(regex_filter=name)
+    # Tests create datasets named after the fixture (e.g. f"{name}-sql"), and the filter is anchored,
+    # so match the suffixes too: otherwise a failing test leaves its datasets behind.
+    wr.quicksight.delete_all_datasets(regex_filter=f"{name}(-.*)?")
     print(f"Quicksight Dataset: {name} deleted")
 
 
