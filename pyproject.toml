@@ -3,7 +3,7 @@ name = "awswrangler"
 version = "3.18.0"
 description = "Pandas on AWS."
 authors = [{ name = "Amazon Web Services" }]
-requires-python = ">=3.10, <4.0"
+requires-python = ">=3.11, <4.0"
 readme = "README.md"
 license = "Apache-2.0"
 keywords = [
@@ -11,7 +11,6 @@ keywords = [
     "aws",
 ]
 classifiers = [
-    "Programming Language :: Python :: 3.10",
     "Programming Language :: Python :: 3.11",
     "Programming Language :: Python :: 3.12",
     "Programming Language :: Python :: 3.13",
@@ -127,8 +126,7 @@ exclude = [
 [tool.uv]
 # Force pandas 3 in the lock file; modin's own pandas<2.4 constraint is ignored during resolution
 override-dependencies = [
-    "pandas>=3.0.0,<4.0.0 ; python_version >= '3.11'",
-    "pandas>=2.0.0,<3.0.0 ; python_version < '3.11'",
+    "pandas>=3.0.0,<4.0.0",
     "lxml>=6.1.0",  # CVE-2026-41066: override redshift-connector's <=6.0.2 cap
 ]
 # Pin packages without pre-built wheels for AL2 — temporary fix until CI migrated to AL2023.
@@ -181,7 +179,7 @@ max-returns=6  # Maximum number of return / yield for function / method body.
 max-statements=50  # Maximum number of statements in function / method body.
 
 [tool.mypy]
-python_version = "3.10"
+python_version = "3.11"
 strict = true
 ignore_missing_imports = true
 warn_unused_ignores = true
