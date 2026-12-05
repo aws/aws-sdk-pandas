@@ -186,14 +186,14 @@ def to_property_graph(
         raise exceptions.EmptyDataFrame("DataFrame cannot be empty.")
 
     # Loop through items in the DF
-    for index, row in df.iterrows():
+    for index, row in zip(df.index, df.to_dict("records")):
         # build up a query
         if is_update_df:
             g = _build_gremlin_update(g, row, use_header_cardinality)
         elif is_edge_df:
-            g = _build_gremlin_insert_edges(g, row.to_dict(), use_header_cardinality)
+            g = _build_gremlin_insert_edges(g, row, use_header_cardinality)
         else:
-            g = _build_gremlin_insert_vertices(g, row.to_dict(), use_header_cardinality)
+            g = _build_gremlin_insert_vertices(g, row, use_header_cardinality)
         # run the query
         if index > 0 and index + 1 % batch_size == 0:
             res = _run_gremlin_insert(client, g)
@@ -600,7 +600,7 @@ def _build_gremlin_insert_vertices(
 
 
 def _build_gremlin_insert_edges(
-    g: "gremlin.GraphTraversalSource", row: pd.Series, use_header_cardinality: bool
+    g: "gremlin.GraphTraversalSource", row: Any, use_header_cardinality: bool
 ) -> "gremlin.GraphTraversalSource":
     g = (
         g.V(str(row["~from"]))
