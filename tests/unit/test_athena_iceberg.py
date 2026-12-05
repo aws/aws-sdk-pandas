@@ -18,7 +18,7 @@ from .._utils import (
 
 logging.getLogger("awswrangler").setLevel(logging.DEBUG)
 
-pytestmark = pytest.mark.distributed
+pytestmark = [pytest.mark.distributed, pytest.mark.skip_on_duckdb(reason="Iceberg writes")]
 
 
 @pytest.mark.parametrize("partition_cols", [None, ["name"], ["name", "day(ts)"]])
@@ -1392,10 +1392,13 @@ def test_merge_iceberg_escapes_malicious_column_name() -> None:
     malicious = 'id") ; DROP TABLE victim --'
     df = pd.DataFrame({malicious: [1], "v": [2]})
 
-    with mock.patch.object(_write_iceberg, "_get_workgroup_config", return_value=mock.MagicMock()), mock.patch.object(
-        _write_iceberg, "_start_query_execution", return_value="qid"
-    ) as start, mock.patch.object(_write_iceberg, "wait_query"):
-        _write_iceberg._merge_iceberg(df=df, database="db", table="t", source_table="src")
+    wg_config = wr.athena._utils._WorkGroupConfig(
+        enforced=False, s3_output=None, encryption=None, kms_key=None, managed_results=False
+    )
+    with mock.patch.object(_write_iceberg, "_start_query_execution", return_value="qid") as start, mock.patch.object(
+        _write_iceberg, "wait_query"
+    ):
+        _write_iceberg._merge_iceberg(df=df, database="db", table="t", source_table="src", wg_config=wg_config)
 
     sql = start.call_args.kwargs["sql"]
     # The injected identifier must appear only in doubled-quote form, never as a raw closing quote.
