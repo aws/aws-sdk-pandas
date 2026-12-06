@@ -14,6 +14,8 @@ import boto3
 import botocore
 import moto
 import pandas as pd
+import pyarrow as pa
+import pyarrow.parquet as pq
 import pytest
 from botocore.exceptions import ClientError
 
@@ -840,6 +842,28 @@ def test_to_parquet_append_preserves_struct_field_name_case(moto_s3_client: "S3C
 
     df = wr.s3.read_parquet(path=path, dataset=True).sort_values("c0")
     assert df["info"].to_list() == [{"firstName": "a"}, {"firstName": "b"}]
+
+
+def test_to_parquet_registers_fixed_size_lists(moto_s3_client: "S3Client", moto_glue) -> None:
+    database = "fixed_size_lists"
+    table = "embeddings"
+    path = "s3://bucket/embeddings/"
+    wr.catalog.create_database(name=database)
+
+    embeddings = [[0.25, 0.5, 0.75], [1.0, 1.25, 1.5]]
+    embedding_dtype = pd.ArrowDtype(pa.list_(pa.float32(), 3))
+    df = pd.DataFrame({"embedding": pd.Series(embeddings, dtype=embedding_dtype)})
+    written = wr.s3.to_parquet(df=df, path=path, dataset=True, database=database, table=table)
+
+    expected_types = {"embedding": "array<float>"}
+    assert wr.catalog.get_table_types(database=database, table=table) == expected_types
+    assert wr.s3.read_parquet_metadata(path=path) == (expected_types, None)
+
+    key = written["paths"][0].removeprefix("s3://bucket/")
+    with moto_s3_client.get_object(Bucket="bucket", Key=key)["Body"] as body:
+        result = pq.read_table(pa.BufferReader(body.read()))
+    assert result["embedding"].type == embedding_dtype.pyarrow_dtype
+    assert result["embedding"].to_pylist() == embeddings
 
 
 def test_dynamodb_basic_usage(moto_dynamodb_client, moto_dynamodb_table):
