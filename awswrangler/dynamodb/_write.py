@@ -164,14 +164,29 @@ def put_df(
     boto3_session
         The default boto3 session will be used if **boto3_session** is ``None``.
 
+    Notes
+    -----
+    Every row must contain the table's partition key and, if present, its sort key. The key values and their
+    DataFrame types must match the table's ``KeySchema`` and ``AttributeDefinitions``. ``put_df`` does not create
+    or modify the table. Null values are omitted from the written item, while non-key columns are optional.
+
     Examples
     --------
-    Writing rows of DataFrame
+    Create a table with a numeric partition key and write rows that include it:
 
     >>> import awswrangler as wr
+    >>> import boto3
     >>> import pandas as pd
+    >>> dynamodb = boto3.client('dynamodb')
+    >>> dynamodb.create_table(
+    ...     TableName='table',
+    ...     KeySchema=[{'AttributeName': 'key', 'KeyType': 'HASH'}],
+    ...     AttributeDefinitions=[{'AttributeName': 'key', 'AttributeType': 'N'}],
+    ...     BillingMode='PAY_PER_REQUEST',
+    ... )
+    >>> dynamodb.get_waiter('table_exists').wait(TableName='table')
     >>> wr.dynamodb.put_df(
-    ...     df=pd.DataFrame({'key': [1, 2, 3]}),
+    ...     df=pd.DataFrame({'key': [1, 2, 3], 'value': ['foo', 'bar', 'baz']}),
     ...     table_name='table'
     ... )
     """
