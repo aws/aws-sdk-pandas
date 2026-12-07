@@ -374,7 +374,7 @@ def read_parquet(
     - If **chunked=True**, depending on the size of the data, one or more data frames are returned per file in the path/dataset.
       Unlike **chunked=INTEGER**, rows from different files are not mixed in the resulting data frames.
 
-    - If **chunked=INTEGER**, awswrangler iterates on the data by number of rows equal to the received INTEGER.
+    - If **chunked=INTEGER**, each batch has at most that many rows and may contain rows from more than one file.
 
     `P.S.` `chunked=True` is faster and uses less memory while `chunked=INTEGER` is more precise
     in the number of rows.
@@ -463,7 +463,8 @@ def read_parquet(
 
     Returns
     -------
-        Pandas DataFrame or a Generator in case of `chunked=True`.
+        pandas DataFrame when ``chunked=False``. Iterator of DataFrames when ``chunked=True``
+        or when ``chunked`` is a positive integer.
 
     Examples
     --------
@@ -621,7 +622,7 @@ def read_parquet_table(
     - If **chunked=True**, depending on the size of the data, one or more data frames are returned per file in the path/dataset.
       Unlike **chunked=INTEGER**, rows from different files will not be mixed in the resulting data frames.
 
-    - If **chunked=INTEGER**, awswrangler will iterate on the data by number of rows equal the received INTEGER.
+    - If **chunked=INTEGER**, each batch has at most that many rows and may contain rows from more than one file.
 
     `P.S.` `chunked=True` is faster and uses less memory while `chunked=INTEGER` is more precise
     in the number of rows.
@@ -692,7 +693,8 @@ def read_parquet_table(
 
     Returns
     -------
-        Pandas DataFrame or a Generator in case of `chunked=True`.
+        pandas DataFrame when ``chunked=False``. Iterator of DataFrames when ``chunked=True``
+        or when ``chunked`` is a positive integer.
 
     Examples
     --------
