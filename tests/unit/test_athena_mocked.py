@@ -266,6 +266,7 @@ def test_normalize_batch_converts_duckdb_extension_types(offset: int) -> None:
     }
     assert out.to_pydict() == {k: v[offset:] for k, v in expected.items()}
     assert out.schema == _result_stream._normalize_schema(batch.schema)
+    out.validate(full=True)
 
 
 def _numbers_stream(num_rows: int, batch_rows: int = 2048) -> tuple[io.BytesIO, pa.Schema]:

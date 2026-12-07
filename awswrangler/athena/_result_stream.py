@@ -76,7 +76,7 @@ def _normalize_array(arr: pa.Array) -> pa.Array:
             pa.field(data_type.field(i).name, child.type, nullable=data_type.field(i).nullable)
             for i, child in enumerate(children)
         ]
-        return pa.StructArray.from_arrays(children, fields=fields, mask=arr.is_null())
+        return pa.StructArray.from_arrays(children, fields=fields, mask=arr.is_null() if arr.null_count else None)
     return _normalize_list_like_array(arr)
 
 
