@@ -149,7 +149,12 @@ def put_df(
     boto3_session: boto3.Session | None = None,
     use_threads: bool | int = True,
 ) -> None:
-    """Write all items from a DataFrame to a DynamoDB.
+    """Write all items from a DataFrame to an existing DynamoDB table.
+
+    The DataFrame must have a column with the exact name of the table's partition
+    key and, if the table has one, its sort key. Supply a value for each key in
+    every row, with the type defined by the table. If a key is stored in the
+    DataFrame index, use ``df.reset_index()`` to include it as a column.
 
     Parameters
     ----------
@@ -166,14 +171,18 @@ def put_df(
 
     Examples
     --------
-    Writing rows of DataFrame
+    Write two items to an existing ``movies`` table with a string partition key
+    named ``title`` and a number sort key named ``year``. The ``genre`` column is
+    a non-key attribute.
 
     >>> import awswrangler as wr
     >>> import pandas as pd
-    >>> wr.dynamodb.put_df(
-    ...     df=pd.DataFrame({'key': [1, 2, 3]}),
-    ...     table_name='table'
-    ... )
+    >>> movies = pd.DataFrame({
+    ...     "title": ["Dune", "Dune"],
+    ...     "year": [1984, 2021],
+    ...     "genre": ["science fiction", "science fiction"],
+    ... })
+    >>> wr.dynamodb.put_df(df=movies, table_name="movies")
     """
     _logger.debug("Inserting data frame into DynamoDB table: %s", table_name)
 
