@@ -64,6 +64,47 @@ class _WorkGroupConfig(NamedTuple):
     encryption: str | None
     kms_key: str | None
     managed_results: bool
+    duckdb: bool = False
+
+
+_DUCKDB_ENGINE_NAME: str = "DuckDB"
+
+
+def _is_duckdb_engine(engine_version: Any) -> bool:
+    """Return True if an Athena ``EngineVersion`` structure refers to the Athena DuckDB engine."""
+    if not engine_version:
+        return False
+    name = engine_version.get("EffectiveEngineVersion") or engine_version.get("SelectedEngineVersion") or ""
+    return str(name).strip().lower() == _DUCKDB_ENGINE_NAME.lower()
+
+
+def _is_duckdb_query_execution(query_execution: Any) -> bool:
+    """Return True if a ``QueryExecution`` payload ran on the Athena DuckDB engine."""
+    return _is_duckdb_engine(query_execution.get("EngineVersion"))
+
+
+def _has_managed_query_results(query_execution: Any) -> bool:
+    """Return True if a ``QueryExecution`` payload stored its results in Athena managed storage."""
+    managed_config = query_execution.get("ManagedQueryResultsConfiguration") or {}
+    return bool(managed_config.get("Enabled", False))
+
+
+def _supports_result_stream(boto3_session: boto3.Session | None = None) -> bool:
+    """Return True if the installed botocore exposes the Athena ``GetQueryResultStream`` API."""
+    client_athena = _utils.client(service_name="athena", session=boto3_session)
+    return hasattr(client_athena, "get_query_result_stream")
+
+
+def _uses_result_stream(query_execution: Any, boto3_session: boto3.Session | None = None) -> bool:
+    """Return True if results for the query execution should be fetched with ``GetQueryResultStream``.
+
+    The API is only available for queries that ran on Athena DuckDB in a workgroup with managed query results.
+    """
+    return (
+        _is_duckdb_query_execution(query_execution)
+        and _has_managed_query_results(query_execution)
+        and _supports_result_stream(boto3_session)
+    )
 
 
 def _get_s3_output(
@@ -137,6 +178,10 @@ def _start_query_execution(
         args["ExecutionParameters"] = execution_params
 
     if result_reuse_configuration:
+        if wg_config.duckdb:
+            raise exceptions.InvalidArgumentCombination(
+                "Using `result_reuse_configuration` is not supported on Athena DuckDB workgroups."
+            )
         if wg_config.managed_results:
             raise exceptions.InvalidArgumentCombination(
                 "Using `result_reuse_configuration` is not supported with managed query results workgroups."
@@ -156,33 +201,51 @@ def _start_query_execution(
     return response["QueryExecutionId"]
 
 
-def _get_workgroup_config(session: boto3.Session | None = None, workgroup: str = "primary") -> _WorkGroupConfig:
+def _get_workgroup_config(session: boto3.Session | None = None, workgroup: str | None = "primary") -> _WorkGroupConfig:
     enforced: bool
     wg_s3_output: str | None
     wg_encryption: str | None
     wg_kms_key: str | None
     wg_managed_results: bool
+    wg_duckdb: bool
 
-    enforced, wg_s3_output, wg_encryption, wg_kms_key, wg_managed_results = False, None, None, None, False
+    enforced, wg_s3_output, wg_encryption, wg_kms_key, wg_managed_results, wg_duckdb = (
+        False,
+        None,
+        None,
+        None,
+        False,
+        False,
+    )
+    res: dict[str, Any] | None = None
     if workgroup is not None:
         res = get_work_group(workgroup=workgroup, boto3_session=session)
-        enforced = res["WorkGroup"]["Configuration"]["EnforceWorkGroupConfiguration"]
-        config: dict[str, Any] = res["WorkGroup"]["Configuration"].get("ResultConfiguration")
+    else:
+        primary_workgroup = get_work_group(workgroup="primary", boto3_session=session)
+        primary_is_duckdb = _is_duckdb_engine(
+            primary_workgroup["WorkGroup"].get("Configuration", {}).get("EngineVersion")
+        )
+        if primary_is_duckdb:
+            res = primary_workgroup
+    if res is not None:
+        wg_configuration: dict[str, Any] = res["WorkGroup"].get("Configuration", {})
+        enforced = wg_configuration.get("EnforceWorkGroupConfiguration", False)
+        config: dict[str, Any] | None = wg_configuration.get("ResultConfiguration")
         if config is not None:
             wg_s3_output = config.get("OutputLocation")
             encrypt_config: dict[str, str] | None = config.get("EncryptionConfiguration")
             wg_encryption = None if encrypt_config is None else encrypt_config.get("EncryptionOption")
             wg_kms_key = None if encrypt_config is None else encrypt_config.get("KmsKey")
-        managed_config: dict[str, Any] | None = res["WorkGroup"]["Configuration"].get(
-            "ManagedQueryResultsConfiguration"
-        )
+        managed_config: dict[str, Any] | None = wg_configuration.get("ManagedQueryResultsConfiguration")
         wg_managed_results = managed_config is not None and managed_config.get("Enabled", False)
+        wg_duckdb = _is_duckdb_engine(wg_configuration.get("EngineVersion"))
     wg_config: _WorkGroupConfig = _WorkGroupConfig(
         enforced=enforced,
         s3_output=wg_s3_output,
         encryption=wg_encryption,
         kms_key=wg_kms_key,
         managed_results=wg_managed_results,
+        duckdb=wg_duckdb,
     )
     _logger.debug("Workgroup config:\n%s", wg_config)
     return wg_config
@@ -240,6 +303,17 @@ def _parse_describe_table(df: pd.DataFrame) -> pd.DataFrame:
     return pd.DataFrame(data=target_df_dict)
 
 
+def _get_result_column_types(
+    query_execution_id: str,
+    query_execution_payload: "QueryExecutionTypeDef",
+    boto3_session: boto3.Session | None,
+) -> dict[str, str]:
+    if _uses_result_stream(query_execution_payload, boto3_session=boto3_session):
+        # GetQueryResultStream returns typed Arrow data, so the column type lookup is not needed.
+        return {}
+    return get_query_columns_types(query_execution_id=query_execution_id, boto3_session=boto3_session)
+
+
 def _get_query_metadata(
     query_execution_id: str,
     boto3_session: boto3.Session | None = None,
@@ -265,8 +339,10 @@ def _get_query_metadata(
                 athena_query_wait_polling_delay=athena_query_wait_polling_delay,
             ),
         )
-    cols_types: dict[str, str] = get_query_columns_types(
-        query_execution_id=query_execution_id, boto3_session=boto3_session
+    cols_types: dict[str, str] = _get_result_column_types(
+        query_execution_id=query_execution_id,
+        query_execution_payload=_query_execution_payload,
+        boto3_session=boto3_session,
     )
     _logger.debug("Casting query column types: %s", cols_types)
     dtype: dict[str, str] = {}
@@ -880,6 +956,59 @@ def create_ctas_table(
     ... )
 
     """
+    wg_config: _WorkGroupConfig = _get_workgroup_config(session=boto3_session, workgroup=workgroup)
+    return _create_ctas_table(
+        sql=sql,
+        database=database,
+        ctas_table=ctas_table,
+        ctas_database=ctas_database,
+        s3_output=s3_output,
+        storage_format=storage_format,
+        write_compression=write_compression,
+        partitioning_info=partitioning_info,
+        bucketing_info=bucketing_info,
+        field_delimiter=field_delimiter,
+        schema_only=schema_only,
+        workgroup=workgroup,
+        data_source=data_source,
+        encryption=encryption,
+        kms_key=kms_key,
+        categories=categories,
+        wait=wait,
+        athena_query_wait_polling_delay=athena_query_wait_polling_delay,
+        execution_params=execution_params,
+        params=params,
+        paramstyle=paramstyle,
+        boto3_session=boto3_session,
+        wg_config=wg_config,
+    )
+
+
+def _create_ctas_table(
+    sql: str,
+    wg_config: _WorkGroupConfig,
+    database: str | None = None,
+    ctas_table: str | None = None,
+    ctas_database: str | None = None,
+    s3_output: str | None = None,
+    storage_format: str | None = None,
+    write_compression: str | None = None,
+    partitioning_info: list[str] | None = None,
+    bucketing_info: typing.BucketingInfoTuple | None = None,
+    field_delimiter: str | None = None,
+    schema_only: bool = False,
+    workgroup: str | None = "primary",
+    data_source: str | None = None,
+    encryption: str | None = None,
+    kms_key: str | None = None,
+    categories: list[str] | None = None,
+    wait: bool = False,
+    athena_query_wait_polling_delay: float = _QUERY_WAIT_POLLING_DELAY,
+    execution_params: list[str] | None = None,
+    params: dict[str, Any] | list[str] | None = None,
+    paramstyle: Literal["qmark", "named"] = "named",
+    boto3_session: boto3.Session | None = None,
+) -> dict[str, str | _QueryMetadata]:
     ctas_table = catalog.sanitize_table_name(ctas_table) if ctas_table else f"temp_table_{uuid.uuid4().hex}"
     ctas_database = ctas_database if ctas_database else database
 
@@ -902,7 +1031,6 @@ def create_ctas_table(
 
     fully_qualified_name = f'"{ctas_database}"."{ctas_table}"'
 
-    wg_config: _WorkGroupConfig = _get_workgroup_config(session=boto3_session, workgroup=workgroup)
     s3_output = _get_s3_output(s3_output=s3_output, wg_config=wg_config, boto3_session=boto3_session)
     s3_output = s3_output[:-1] if s3_output[-1] == "/" else s3_output
     workgroup_sets_table_location = wg_config.enforced and not wg_config.managed_results
