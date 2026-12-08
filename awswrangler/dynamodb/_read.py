@@ -71,23 +71,27 @@ def read_partiql_query(
 
     Returns
     -------
-        Result as Pandas DataFrame.
+        pandas DataFrame when ``chunked=False``. An iterator of DataFrames, one
+        per response page, when ``chunked=True``.
 
     Examples
     --------
-    Select all contents from a table
+    Select a movie with a parameterized query
 
     >>> import awswrangler as wr
-    >>> wr.dynamodb.read_partiql_query(
-    ...     query="SELECT * FROM my_table WHERE title=? AND year=?",
-    ...     parameters=[title, year],
+    >>> movies = wr.dynamodb.read_partiql_query(
+    ...     query="SELECT * FROM movies WHERE title=? AND year=?",
+    ...     parameters=["Dune", 2021],
     ... )
 
-    Select specific columns from a table
+    Iterate over response pages for movies with the same title
 
-    >>> wr.dynamodb.read_partiql_query(
-    ...     query="SELECT id FROM table"
-    ... )
+    >>> for page in wr.dynamodb.read_partiql_query(
+    ...     query="SELECT title, year FROM movies WHERE title=?",
+    ...     parameters=["Dune"],
+    ...     chunked=True,
+    ... ):
+    ...     print(page)
     """
     _logger.debug("Reading results for PartiQL query:  '%s'", query)
     iterator: Iterator[dict[str, Any]] = execute_statement(  # type: ignore[assignment]
