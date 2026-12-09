@@ -36,9 +36,48 @@ def test_athena2pyarrow_rejects_binary_substrings(dtype):
         athena2pyarrow(dtype)
 
 
+@pytest.mark.parametrize(
+    "dtype,expected",
+    [
+        ("struct<roleType:string>", pa.struct([("roleType", pa.string())])),
+        ("ARRAY<STRUCT<roleType:STRING>>", pa.list_(pa.struct([("roleType", pa.string())]))),
+        ("map<string,struct<firstName:int>>", pa.map_(pa.string(), pa.struct([("firstName", pa.int32())]))),
+    ],
+)
+def test_athena2pyarrow_preserves_nested_field_name_case(dtype, expected):
+    assert athena2pyarrow(dtype) == expected
+
+
 @pytest.mark.parametrize("dtype", ["binary", "varbinary"])
 def test_athena2pandas_binary_types(dtype):
     assert athena2pandas(dtype) == "bytes"
+
+
+@pytest.mark.parametrize(
+    "dtype,expected",
+    [
+        ("INTEGER", "Int32"),
+        ("BIGINT", "Int64"),
+        ("UTINYINT", "UInt8"),
+        ("UBIGINT", "UInt64"),
+        ("HUGEINT", "decimal"),
+        ("VARCHAR", "string"),
+        ("BOOLEAN", "boolean"),
+        ("BLOB", "bytes"),
+        ("UUID", "string"),
+        ("TIMESTAMP WITH TIME ZONE", "datetime64"),
+        ("TIMESTAMP_NS", "datetime64"),
+        ("TIME WITH TIME ZONE", "string"),
+        ("INTEGER[]", "object"),
+        ("VARCHAR[3]", "object"),
+        ("STRUCT(a INTEGER)", "object"),
+        ("MAP(VARCHAR, INTEGER)", "object"),
+        ("DECIMAL(10,2)", "decimal"),
+        ("ENUM('a', 'b')", "string"),
+    ],
+)
+def test_athena2pandas_duckdb_type_names(dtype: str, expected: str) -> None:
+    assert athena2pandas(dtype) == expected
 
 
 @pytest.mark.parametrize("dtype", [pa.binary(), pa.large_binary(), pa.binary(16)])

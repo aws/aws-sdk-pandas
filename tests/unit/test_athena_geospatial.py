@@ -5,7 +5,7 @@ import shapely
 import awswrangler as wr
 
 
-def test_athena_geospatial(path, glue_table, glue_database):
+def test_athena_geospatial(path, glue_table, glue_database, athena_workgroup):
     df = wr.athena.read_sql_query(
         """
         SELECT
@@ -17,6 +17,7 @@ def test_athena_geospatial(path, glue_table, glue_database):
         """,
         database=glue_database,
         ctas_approach=False,
+        workgroup=athena_workgroup,
     )
 
     assert isinstance(df, geopandas.GeoDataFrame)
