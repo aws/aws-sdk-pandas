@@ -1022,7 +1022,11 @@ def test_to_iceberg_conditional_merge_string_conditions_truthy(
 
 
 def test_to_iceberg_conditional_merge_string_conditions_falsy(
-    path: str, path2: str, glue_database: str, glue_table: str, athena_workgroup: str
+    path: str,
+    path2: str,
+    glue_database: str,
+    glue_table: str,
+    athena_workgroup: str,
 ) -> None:
     today = datetime.datetime.now().replace(microsecond=0)
     yesterday = today - datetime.timedelta(days=1)
@@ -1082,7 +1086,11 @@ def test_to_iceberg_conditional_merge_string_conditions_falsy(
 
 
 def test_to_iceberg_conditional_merge_string_and_merge_condition_error(
-    path: str, path2: str, glue_database: str, glue_table: str, athena_workgroup: str
+    path: str,
+    path2: str,
+    glue_database: str,
+    glue_table: str,
+    athena_workgroup: str,
 ) -> None:
     df = pd.DataFrame({"id": [1], "val": ["a"]})
     with pytest.raises(
@@ -1105,7 +1113,11 @@ def test_to_iceberg_conditional_merge_string_and_merge_condition_error(
 
 
 def test_to_iceberg_conditional_merge_string_and_merge_cols_error(
-    path: str, path2: str, glue_database: str, glue_table: str, athena_workgroup: str
+    path: str,
+    path2: str,
+    glue_database: str,
+    glue_table: str,
+    athena_workgroup: str,
 ) -> None:
     df = pd.DataFrame({"id": [1], "val": ["a"]})
     with pytest.raises(
