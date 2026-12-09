@@ -958,7 +958,11 @@ def test_athena_to_iceberg_no_table_location_error(
 
 
 def test_to_iceberg_conditional_merge_string_conditions_truthy(
-    path: str, path2: str, glue_database: str, glue_table: str
+    path: str,
+    path2: str,
+    glue_database: str,
+    glue_table: str,
+    athena_workgroup: str,
 ) -> None:
     today = datetime.datetime.now().replace(microsecond=0)
     yesterday = today - datetime.timedelta(days=1)
@@ -977,6 +981,7 @@ def test_to_iceberg_conditional_merge_string_conditions_truthy(
         table_location=path,
         temp_path=path2,
         keep_files=False,
+        workgroup=athena_workgroup,
     )
 
     df2 = pd.DataFrame(
@@ -996,12 +1001,14 @@ def test_to_iceberg_conditional_merge_string_conditions_truthy(
         merge_condition="update",
         conditional_merge_string="source.updated_at > target.updated_at",
         keep_files=False,
+        workgroup=athena_workgroup,
     )
     df_out = wr.athena.read_sql_query(
         sql=f'SELECT * FROM "{glue_table}" ORDER BY id',
         database=glue_database,
         ctas_approach=False,
         unload_approach=False,
+        workgroup=athena_workgroup,
     )
 
     expected = pd.DataFrame(
@@ -1015,7 +1022,7 @@ def test_to_iceberg_conditional_merge_string_conditions_truthy(
 
 
 def test_to_iceberg_conditional_merge_string_conditions_falsy(
-    path: str, path2: str, glue_database: str, glue_table: str
+    path: str, path2: str, glue_database: str, glue_table: str, athena_workgroup: str
 ) -> None:
     today = datetime.datetime.now().replace(microsecond=0)
     yesterday = today - datetime.timedelta(days=1)
@@ -1034,6 +1041,7 @@ def test_to_iceberg_conditional_merge_string_conditions_falsy(
         table_location=path,
         temp_path=path2,
         keep_files=False,
+        workgroup=athena_workgroup,
     )
 
     df2 = pd.DataFrame(
@@ -1053,12 +1061,14 @@ def test_to_iceberg_conditional_merge_string_conditions_falsy(
         merge_condition="update",
         conditional_merge_string="source.updated_at > target.updated_at",
         keep_files=False,
+        workgroup=athena_workgroup,
     )
     df_out = wr.athena.read_sql_query(
         sql=f'SELECT * FROM "{glue_table}" ORDER BY id',
         database=glue_database,
         ctas_approach=False,
         unload_approach=False,
+        workgroup=athena_workgroup,
     )
 
     expected = pd.DataFrame(
@@ -1072,7 +1082,7 @@ def test_to_iceberg_conditional_merge_string_conditions_falsy(
 
 
 def test_to_iceberg_conditional_merge_string_and_merge_condition_error(
-    path: str, path2: str, glue_database: str, glue_table: str
+    path: str, path2: str, glue_database: str, glue_table: str, athena_workgroup: str
 ) -> None:
     df = pd.DataFrame({"id": [1], "val": ["a"]})
     with pytest.raises(
@@ -1090,11 +1100,12 @@ def test_to_iceberg_conditional_merge_string_and_merge_condition_error(
             temp_path=path2,
             merge_condition="ignore",
             conditional_merge_string="source.updated_at > target.updated_at",
+            workgroup=athena_workgroup,
         )
 
 
 def test_to_iceberg_conditional_merge_string_and_merge_cols_error(
-    path: str, path2: str, glue_database: str, glue_table: str
+    path: str, path2: str, glue_database: str, glue_table: str, athena_workgroup: str
 ) -> None:
     df = pd.DataFrame({"id": [1], "val": ["a"]})
     with pytest.raises(
@@ -1109,6 +1120,7 @@ def test_to_iceberg_conditional_merge_string_and_merge_cols_error(
             temp_path=path2,
             merge_condition="update",
             conditional_merge_string="source.updated_at > target.updated_at",
+            workgroup=athena_workgroup,
         )
 
 
