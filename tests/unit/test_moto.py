@@ -1111,22 +1111,24 @@ def test_dynamodb_read_items_more_than_100_partition_values(moto_dynamodb_client
 
 @pytest.mark.parametrize("chunked", [False, True])
 @pytest.mark.parametrize(
-    "read_kwargs,expected",
+    "read_kwargs,expected,operation",
     [
-        ({"partition_values": [1]}, [{"key": 1, "key_id": "a"}]),
-        ({"partition_values": [1, 2]}, [{"key": 1, "key_id": "a"}, {"key": 2, "key_id": "b"}]),
-        ({"key_condition_expression": Key("key").eq(1)}, [{"key": 1, "key_id": "a"}]),
+        ({"partition_values": [1]}, [{"key": 1, "key_id": "a"}], "GetItem"),
+        ({"partition_values": [1, 2]}, [{"key": 1, "key_id": "a"}, {"key": 2, "key_id": "b"}], "BatchGetItem"),
+        ({"key_condition_expression": Key("key").eq(1)}, [{"key": 1, "key_id": "a"}], "Query"),
     ],
     ids=["get_item", "batch_get_item", "query"],
 )
 def test_dynamodb_read_items_reserved_keyword_column_prefix(
-    moto_dynamodb_client, moto_dynamodb_table, read_kwargs, expected, chunked
+    moto_dynamodb_client, moto_dynamodb_table, read_kwargs, expected, operation, chunked
 ) -> None:
     wr.dynamodb.put_items(items=[{"key": 1, "key_id": "a"}, {"key": 2, "key_id": "b"}], table_name=moto_dynamodb_table)
 
     call = botocore.client.BaseClient._make_api_call
+    calls = []
 
     def mock_make_api_call(self, operation_name, kwarg):
+        calls.append(operation_name)
         try:
             return call(self, operation_name, kwarg)
         except ClientError as e:
@@ -1148,6 +1150,7 @@ def test_dynamodb_read_items_reserved_keyword_column_prefix(
             items = [item for chunk in items for item in chunk]
 
     assert sorted(items, key=lambda item: item["key"]) == expected
+    assert calls.count(operation) == 2
 
 
 @pytest.mark.parametrize("chunked", [False, True])
@@ -1157,9 +1160,11 @@ def test_dynamodb_read_items_reserved_keyword_more_than_100_partition_values(
     wr.dynamodb.put_items(items=[{"key": i, "key_id": f"id{i}"} for i in range(250)], table_name=moto_dynamodb_table)
 
     call = botocore.client.BaseClient._make_api_call
+    calls = []
     rejected = []
 
     def mock_make_api_call(self, operation_name, kwarg):
+        calls.append(operation_name)
         try:
             return call(self, operation_name, kwarg)
         except ClientError as e:
@@ -1182,6 +1187,7 @@ def test_dynamodb_read_items_reserved_keyword_more_than_100_partition_values(
 
     assert sorted(int(item["key"]) for item in items) == list(range(250))
     assert rejected == ["BatchGetItem"]
+    assert calls.count("BatchGetItem") == 4
 
 
 def _capture_timestream_write_records(session: boto3.Session) -> list:
