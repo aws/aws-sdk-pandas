@@ -269,6 +269,24 @@ def test_normalize_batch_converts_duckdb_extension_types(offset: int) -> None:
     out.validate(full=True)
 
 
+@pytest.mark.skipif(not hasattr(pa, "opaque"), reason="requires pyarrow with canonical extension types")
+@pytest.mark.parametrize("offset", [0, 1])
+def test_normalize_hugeint_keeps_full_signed_range(offset: int) -> None:
+    values = [0, -(2**127), 2**127 - 1, None, -42]
+    storage = pa.array(
+        [None if value is None else value.to_bytes(16, "little", signed=True) for value in values],
+        type=pa.binary(16),
+    )
+    extension = pa.ExtensionArray.from_storage(pa.opaque(storage.type, "hugeint", "DuckDB"), storage)
+    batch = pa.RecordBatch.from_arrays([extension], names=["h"]).slice(offset)
+
+    normalized = _result_stream._normalize_batch(batch)
+
+    normalized.validate(full=True)
+    assert normalized.to_pydict() == {"h": [None if value is None else Decimal(value) for value in values[offset:]]}
+    assert normalized.schema == _result_stream._normalize_schema(batch.schema)
+
+
 def _numbers_stream(num_rows: int, batch_rows: int = 2048) -> tuple[io.BytesIO, pa.Schema]:
     schema = pa.schema([("i", pa.int64()), ("s", pa.string())])
     batches = [

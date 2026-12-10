@@ -6,6 +6,7 @@ import contextlib
 import json
 import logging
 import uuid
+from decimal import Decimal
 from typing import Any, Iterator
 
 import boto3
@@ -43,11 +44,13 @@ def _needs_normalization(data_type: pa.DataType) -> bool:
 
 
 def _hugeint_to_decimal(storage: pa.Array) -> pa.Array:
-    # DuckDB HUGEINT is a 128-bit little-endian two's complement integer, the same layout as decimal128,
-    # so the buffers can be reinterpreted without copying.
-    return pa.Array.from_buffers(
-        pa.decimal128(38, 0), len(storage), storage.buffers(), null_count=storage.null_count, offset=storage.offset
-    )
+    # A signed 128-bit value can have 39 digits, one more than decimal128 supports.
+    # Use the same type for every batch, including the empty batch used to normalize the schema.
+    values = [
+        None if value is None else Decimal(int.from_bytes(value, "little", signed=True))
+        for value in storage.to_pylist()
+    ]
+    return pa.array(values, type=pa.decimal256(39, 0))
 
 
 def _normalize_extension(arr: pa.Array, extension_name: str, opaque_type_name: str | None) -> pa.Array:
