@@ -96,29 +96,23 @@ These instructions are for Linux and Mac machines, some steps might not work for
 
 Fork the AWS SDK for pandas repository and clone it into your development environment.
 
-[poetry](https://python-poetry.org/) is the Python dependency management system used for development. To install it use:
+Install [uv](https://docs.astral.sh/uv/getting-started/installation/). From the repository root, install the project and its development dependencies using the committed lockfile:
 
-``curl -sSL https://install.python-poetry.org | python3 -``
-
-You can then install required and dev dependencies with:
-
-``poetry install``
+```sh
+uv sync --frozen --dev
+```
 
 If you are testing an optional dependency (e.g. `sparql`), you can add it with:
 
-``poetry install --extras "sparql" -vvv``
+``uv sync --frozen --dev --extra sparql``
 
 To install all extra dependencies (only recommended for advanced usage):
 
-``poetry install --all-extras``
+``uv sync --frozen --dev --all-extras``
 
-Poetry creates a virtual environment for you. To activate it, use:
+Use `uv run` to run commands in the project environment. The validation script checks formatting, lint, types, documentation, and the lockfile:
 
-``source "$(poetry env info --path )/bin/activate"`` 
-
-A `validate.sh` script is used for linting and typing (black, mypy...):
-
-``./validate.sh``
+``uv run --frozen bash ./validate.sh``
 
 ### Mocked test environment
 
@@ -126,11 +120,11 @@ Some unit tests can be mocked locally, i.e. no AWS account is required:
 
 To run a specific test:
 
-``pytest tests/unit/test_moto.py::test_get_bucket_region_succeed``
+``uv run --frozen pytest tests/unit/test_moto.py::test_get_bucket_region_succeed``
 
 To run all mocked tests (Using 8 parallel processes):
 
-``pytest -n 8 tests/unit/test_moto.py``
+``uv run --frozen pytest -n 8 tests/unit/test_moto.py``
 
 ### Basic test environment
 
@@ -146,12 +140,12 @@ Navigate to the ``test_infra`` directory and install CDK dependencies
 
 ```
 cd test_infra
-poetry install
+uv sync --frozen --no-install-project
 ```
 
 Then deploy the `base` CDK stack (i.e. minimum required infrastructure)
 
-``./scripts/deploy-stack.sh base``
+``(cd scripts && uv run --frozen bash ./deploy-stack.sh base)``
 
 Return to the project root directory
 
@@ -159,15 +153,15 @@ Return to the project root directory
 
 To run a specific test:
 
-``pytest tests/unit/test_athena_parquet.py::test_parquet_catalog``
+``uv run --frozen pytest tests/unit/test_athena_parquet.py::test_parquet_catalog``
 
 To run all athena tests (Using 8 parallel processes):
 
-``pytest -n 8 tests/unit/test_athena*``
+``uv run --frozen pytest -n 8 tests/unit/test_athena*``
 
 *OPTIONAL*: To remove the base test environment CloudFormation stack, use:
 
-``./test_infra/scripts/delete-stack.sh base``
+``(cd test_infra/scripts && uv run --frozen bash ./delete-stack.sh base)``
 
 ### Full test environment
 
@@ -185,19 +179,19 @@ Navigate to the ``test_infra`` directory and install CDK dependencies
 
 ```
 cd test_infra
-poetry install
+uv sync --frozen --no-install-project
 ```
 
 Deploy the `base` and `databases` CDK stacks. This step could take 15 minutes to complete.
 
 ```
-./scripts/deploy-stack.sh base
-./scripts/deploy-stack.sh databases
+(cd scripts && uv run --frozen bash ./deploy-stack.sh base)
+(cd scripts && uv run --frozen bash ./deploy-stack.sh databases)
 ```
 
 *OPTIONAL*: Deploy the `opensearch` CDK stack (if you need to test against the Amazon OpenSearch Service). This step could take 15 minutes to complete.
 
-``./scripts/deploy-stack.sh opensearch``
+``(cd scripts && uv run --frozen bash ./deploy-stack.sh opensearch)``
 
 Go to the `EC2 -> SecurityGroups` console, open the `aws-sdk-pandas-*` security group and configure it to accept your IP from any TCP port.
   - Alternatively run:
@@ -218,19 +212,19 @@ Return to the project root directory
 
 To run a specific test:
 
-``pytest tests/unit/test_mysql.py::test_read_sql_query_simple``
+``uv run --frozen pytest tests/unit/test_mysql.py::test_read_sql_query_simple``
 
 To run all database MySQL tests (Using 8 parallel processes):
 
-``pytest -n 8 tests/unit/test_mysql.py``
+``uv run --frozen pytest -n 8 tests/unit/test_mysql.py``
 
 To run all tests for all python versions (assuming Amazon QuickSight is activated and the optional stack deployed):
 
-``./test.sh``
+``uv run --frozen bash ./test.sh``
 
 *OPTIONAL*: To destroy stacks use:
 
-``./test_infra/scripts/delete-stack.sh <name>``
+``(cd test_infra/scripts && uv run --frozen bash ./delete-stack.sh STACK_NAME)``
 
 ## Recommended Visual Studio Code Recommended setting
 
