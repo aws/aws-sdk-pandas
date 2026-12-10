@@ -88,6 +88,7 @@ def test_athena_csv_dtype_backend(
     ctas_approach: bool,
     unload_approach: bool,
     athena_workgroup: str,
+    athena_engine: str,
 ) -> None:
     df = get_df_dtype_backend(dtype_backend="pyarrow")
     wr.s3.to_csv(
@@ -108,10 +109,13 @@ def test_athena_csv_dtype_backend(
         workgroup=athena_workgroup,
     )
 
-    if not ctas_approach and not unload_approach:
+    reads_csv_results = athena_engine == "v3" and not ctas_approach and not unload_approach
+    if reads_csv_results:
         df["string_nullable"] = df["string_nullable"].astype("string[pyarrow]")
+    if athena_engine == "duckdb":
+        df["timestamp_nullable"] = df["timestamp_nullable"].astype(pd.ArrowDtype(pa.timestamp("us")))
 
-    if ctas_approach or unload_approach:
+    if not reads_csv_results:
         df2["string_nullable"] = df2["string_nullable"].replace("", pa.NA)
 
     assert_pandas_equals(df, df2)

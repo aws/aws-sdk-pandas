@@ -12,6 +12,7 @@ logging.getLogger("awswrangler").setLevel(logging.DEBUG)
 pytestmark = pytest.mark.distributed
 
 
+@pytest.mark.skip_on_duckdb(reason="partition projection")
 def test_to_parquet_projection_integer(glue_database, glue_table, path, athena_workgroup):
     df = pd.DataFrame({"c0": [0, 1, 2], "c1": [0, 1, 2], "c2": [0, 100, 200], "c3": [0, 1, 2]})
     wr.s3.to_parquet(
@@ -39,6 +40,7 @@ def test_to_parquet_projection_integer(glue_database, glue_table, path, athena_w
     assert df.c3.sum() == df2.c3.sum()
 
 
+@pytest.mark.skip_on_duckdb(reason="partition projection")
 def test_to_parquet_projection_enum(glue_database, glue_table, path, athena_workgroup):
     df = pd.DataFrame({"c0": [0, 1, 2], "c1": [1, 2, 3], "c2": ["foo", "boo", "bar"]})
     wr.s3.to_parquet(
@@ -62,6 +64,7 @@ def test_to_parquet_projection_enum(glue_database, glue_table, path, athena_work
     assert df.c1.sum() == df2.c1.sum()
 
 
+@pytest.mark.skip_on_duckdb(reason="partition projection")
 def test_to_parquet_projection_date(glue_database, glue_table, path, athena_workgroup):
     df = pd.DataFrame(
         {
@@ -90,6 +93,7 @@ def test_to_parquet_projection_date(glue_database, glue_table, path, athena_work
     assert df.c0.sum() == df2.c0.sum()
 
 
+@pytest.mark.skip_on_duckdb(reason="partition projection")
 def test_to_parquet_projection_injected(glue_database, glue_table, path, athena_workgroup):
     df = pd.DataFrame({"c0": [0, 1, 2], "c1": ["foo", "boo", "bar"], "c2": ["0", "1", "2"]})
     wr.s3.to_parquet(
