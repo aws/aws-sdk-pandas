@@ -81,7 +81,13 @@ def test_s3_select(path: str) -> None:
 
 @pytest.mark.parametrize("ctas_approach,unload_approach", [(False, False), (True, False), (False, True)])
 def test_athena_csv_dtype_backend(
-    path: str, path2: str, glue_table: str, glue_database: str, ctas_approach: bool, unload_approach: bool
+    path: str,
+    path2: str,
+    glue_table: str,
+    glue_database: str,
+    ctas_approach: bool,
+    unload_approach: bool,
+    athena_workgroup: str,
 ) -> None:
     df = get_df_dtype_backend(dtype_backend="pyarrow")
     wr.s3.to_csv(
@@ -99,6 +105,7 @@ def test_athena_csv_dtype_backend(
         ctas_approach=ctas_approach,
         unload_approach=unload_approach,
         s3_output=path2,
+        workgroup=athena_workgroup,
     )
 
     if not ctas_approach and not unload_approach:

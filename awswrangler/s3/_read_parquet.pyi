@@ -15,6 +15,8 @@ from awswrangler.typing import (
 if TYPE_CHECKING:
     from mypy_boto3_s3 import S3Client
 
+BATCH_READ_BLOCK_SIZE: int
+
 def _pyarrow_parquet_file_wrapper(
     source: Any, coerce_int96_timestamp_unit: str | None = ...
 ) -> pa.parquet.ParquetFile: ...
