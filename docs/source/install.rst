@@ -222,7 +222,7 @@ Go to your Glue PySpark job and create a new *Job parameters* key/value:
 
 To install a specific version, set the value for the above Job parameter as follows:
 
-* Value: ``awswrangler==3.18.0``
+* Value: ``awswrangler==3.19.0``
 
 If needed, also pin ``pandas`` and ``pyarrow`` to the versions shipped with your Glue version.
 
