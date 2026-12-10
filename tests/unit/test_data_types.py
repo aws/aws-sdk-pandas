@@ -17,6 +17,19 @@ from awswrangler.athena._write_iceberg import _validate_athena_ddl_type as valid
 from awswrangler.exceptions import InvalidArgumentValue, UnsupportedType
 
 
+@pytest.mark.parametrize("arrow_type", [pa.binary(), pa.large_binary(), pa.binary(2)])
+def test_redshift_types_accept_arrow_binary_columns(arrow_type: pa.DataType) -> None:
+    df = pd.DataFrame({"payload": pd.Series([b"ab", None], dtype=pd.ArrowDtype(arrow_type))})
+    assert _data_types.database_types_from_pandas(
+        df=df,
+        index=False,
+        dtype=None,
+        varchar_lengths_default=256,
+        varchar_lengths=None,
+        converter_func=_data_types.pyarrow2redshift,
+    ) == {"payload": "VARBYTE"}
+
+
 @pytest.mark.parametrize(
     "dtype,expected",
     [

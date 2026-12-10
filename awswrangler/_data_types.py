@@ -97,7 +97,7 @@ def pyarrow2redshift(  # noqa: PLR0911,PLR0912
         return "DATE"
     if pa.types.is_time(dtype):
         return "TIME"
-    if pa.types.is_binary(dtype):
+    if pa.types.is_binary(dtype) or pa.types.is_large_binary(dtype) or pa.types.is_fixed_size_binary(dtype):
         return "VARBYTE"
     if pa.types.is_decimal(dtype):
         return f"DECIMAL({dtype.precision},{dtype.scale})"
