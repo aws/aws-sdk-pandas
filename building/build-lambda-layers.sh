@@ -21,17 +21,6 @@ pushd lambda
 # Building all related docker images
 ./build-docker-images.sh $PYTHON_VERSION
 
-# Python 3.10
-if [[ $PYTHON_VERSION == "ALL" || $PYTHON_VERSION == "3.10" ]]
-then
-  docker run \
-    --volume "$DIR_NAME":/aws-sdk-pandas/ \
-    --workdir /aws-sdk-pandas/building/lambda \
-    --rm \
-    awswrangler-build-py310 \
-    build-lambda-layer.sh "${VERSION}-py3.10${ARCH_SUFFIX}" "ninja-build"
-fi
-
 # Python 3.11
 if [[ $PYTHON_VERSION == "ALL" || $PYTHON_VERSION == "3.11" ]]
 then

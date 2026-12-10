@@ -1,7 +1,7 @@
 Install
 =======
 
-**AWS SDK for pandas** runs on Python ``3.10``, ``3.11``, ``3.12``, ``3.13``, ``3.14``, and ``3.15``
+**AWS SDK for pandas** runs on Python ``3.11``, ``3.12``, ``3.13``, ``3.14``, and ``3.15``
 and on several platforms (AWS Lambda, AWS Glue Python Shell, EMR, EC2,
 on-premises, Amazon SageMaker, local, etc).
 
@@ -222,7 +222,9 @@ Go to your Glue PySpark job and create a new *Job parameters* key/value:
 
 To install a specific version, set the value for the above Job parameter as follows:
 
-* Value: ``pyarrow==14,pandas==1.5.3,awswrangler==3.17.1``
+* Value: ``awswrangler==3.18.0``
+
+If needed, also pin ``pandas`` and ``pyarrow`` to the versions shipped with your Glue version.
 
 `Official Glue PySpark Reference <https://docs.aws.amazon.com/glue/latest/dg/reduced-start-times-spark-etl-jobs.html#reduced-start-times-new-features>`_
 

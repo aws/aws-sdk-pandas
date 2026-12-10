@@ -383,6 +383,7 @@ def _merge_iceberg(
     database: str,
     table: str,
     source_table: str,
+    wg_config: _WorkGroupConfig,
     merge_cols: list[str] | None = None,
     merge_condition: Literal["update", "ignore"] = "update",
     merge_match_nulls: bool = False,
@@ -441,8 +442,6 @@ def _merge_iceberg(
     None
 
     """
-    wg_config: _WorkGroupConfig = _get_workgroup_config(session=boto3_session, workgroup=workgroup)
-
     esc_database = _escape_athena_dml_identifier(database)
     esc_table = _escape_athena_dml_identifier(table)
     esc_source_table = _escape_athena_dml_identifier(source_table)
@@ -769,6 +768,7 @@ def to_iceberg(  # noqa: PLR0913, PLR0917
             database=database,
             table=table,
             source_table=temp_table,
+            wg_config=wg_config,
             merge_cols=merge_cols,
             merge_condition=merge_condition,
             merge_match_nulls=merge_match_nulls,

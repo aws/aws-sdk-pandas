@@ -6,7 +6,6 @@ import datetime
 import functools
 import itertools
 import logging
-import warnings
 from typing import (
     TYPE_CHECKING,
     Any,
@@ -19,7 +18,6 @@ import pandas as pd
 import pyarrow as pa
 import pyarrow.dataset
 import pyarrow.parquet
-from packaging import version
 
 from awswrangler import _data_types, _utils, exceptions
 from awswrangler._arrow import _add_table_partitions, _table_to_df
@@ -183,7 +181,7 @@ def _read_parquet_file(
         s3_additional_kwargs=s3_additional_kwargs,
         s3_client=s3_client,
     ) as f:
-        if schema and version.parse(pa.__version__) >= version.parse("8.0.0"):
+        if schema:
             try:
                 table = pyarrow.parquet.read_table(
                     f,
@@ -199,11 +197,6 @@ def _read_parquet_file(
                     raise exceptions.InvalidFile(f"Invalid Parquet file: {path}")
                 raise
         else:
-            if schema:
-                warnings.warn(
-                    "Your version of pyarrow does not support reading with schema. Consider an upgrade to pyarrow 8+.",
-                    UserWarning,
-                )
             pq_file: pyarrow.parquet.ParquetFile | None = _pyarrow_parquet_file_wrapper(
                 source=f,
                 coerce_int96_timestamp_unit=coerce_int96_timestamp_unit,
@@ -418,7 +411,7 @@ def read_parquet(
         must return a bool, True to read the partition or False to ignore it.
         Ignored if `dataset=False`.
         E.g ``lambda x: True if x["year"] == "2020" and x["month"] == "1" else False``
-        https://aws-sdk-pandas.readthedocs.io/en/3.17.1/tutorials/023%20-%20Flexible%20Partitions%20Filter.html
+        https://aws-sdk-pandas.readthedocs.io/en/3.18.0/tutorials/023%20-%20Flexible%20Partitions%20Filter.html
     columns
         List of columns to read from the file(s).
     validate_schema
@@ -659,7 +652,7 @@ def read_parquet_table(
         must return a bool, True to read the partition or False to ignore it.
         Ignored if `dataset=False`.
         E.g ``lambda x: True if x["year"] == "2020" and x["month"] == "1" else False``
-        https://aws-sdk-pandas.readthedocs.io/en/3.17.1/tutorials/023%20-%20Flexible%20Partitions%20Filter.html
+        https://aws-sdk-pandas.readthedocs.io/en/3.18.0/tutorials/023%20-%20Flexible%20Partitions%20Filter.html
     columns
         List of columns to read from the file(s).
     validate_schema
