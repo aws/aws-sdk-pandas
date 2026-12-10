@@ -56,6 +56,9 @@ class _QueryMetadata(NamedTuple):
     manifest_location: str | None
     raw_payload: "QueryExecutionTypeDef"
     decimal_types: dict[str, str] | None = None
+    # Explicit list of S3 data files produced by the query. Used for COPY on Athena DuckDB, which doesn't write a data
+    # manifest, so the files are discovered by listing the output location instead.
+    data_paths: list[str] | None = None
 
 
 class _WorkGroupConfig(NamedTuple):
@@ -310,6 +313,11 @@ def _get_result_column_types(
 ) -> dict[str, str]:
     if _uses_result_stream(query_execution_payload, boto3_session=boto3_session):
         # GetQueryResultStream returns typed Arrow data, so the column type lookup is not needed.
+        return {}
+    if _is_duckdb_query_execution(query_execution_payload) and (
+        query_execution_payload.get("SubstatementType") == "COPY_TO"
+    ):
+        # COPY queries on Athena DuckDB have no result set
         return {}
     return get_query_columns_types(query_execution_id=query_execution_id, boto3_session=boto3_session)
 
@@ -673,10 +681,17 @@ def repair_table(
     >>> query_final_state = wr.athena.repair_table(table='...', database='...')
 
     """
+    wg_config = _get_workgroup_config(session=boto3_session, workgroup=workgroup)
+    if wg_config.duckdb:
+        raise exceptions.InvalidArgumentValue(
+            "MSCK REPAIR TABLE is not supported on Athena DuckDB. Add the partitions to the Glue Data Catalog, "
+            "e.g. with wr.catalog.add_parquet_partitions() or wr.catalog.add_csv_partitions()."
+        )
     query = f"MSCK REPAIR TABLE `{table}`;"
     if (database is not None) and (not database.startswith("`")):
         database = f"`{database}`"
-    query_id = _executions.start_query_execution(
+    query_id = _start_query_execution(
+        wg_config=wg_config,
         sql=query,
         database=database,
         data_source=data_source,
@@ -712,7 +727,8 @@ def describe_table(
     """Show the list of columns, including partition columns: 'DESCRIBE table;'.
 
     Shows the list of columns, including partition columns, for the named column.
-    The result of this function will be equal to `wr.catalog.table`.
+    The result of this function will be equal to `wr.catalog.table`, except that on Athena DuckDB the column
+    types are DuckDB's (e.g. ``INTEGER`` rather than ``int``).
 
     Note
     ----
@@ -751,10 +767,24 @@ def describe_table(
     >>> df_table = wr.athena.describe_table(table='my_table', database='default')
 
     """
+    wg_config = _get_workgroup_config(session=boto3_session, workgroup=workgroup)
+    if wg_config.duckdb:
+        return _describe_duckdb_table(
+            wg_config=wg_config,
+            table=table,
+            database=database or "default",
+            workgroup=workgroup,
+            s3_output=s3_output,
+            encryption=encryption,
+            kms_key=kms_key,
+            athena_query_wait_polling_delay=athena_query_wait_polling_delay,
+            boto3_session=boto3_session,
+        )
     query = f"DESCRIBE `{table}`;"
     if (database is not None) and (not database.startswith("`")):
         database = f"`{database}`"
-    query_id = _executions.start_query_execution(
+    query_id = _start_query_execution(
+        wg_config=wg_config,
         sql=query,
         database=database,
         s3_output=s3_output,
@@ -775,6 +805,101 @@ def describe_table(
         s3_additional_kwargs=s3_additional_kwargs,
     )
     return _parse_describe_table(raw_result)
+
+
+def _describe_duckdb_table(
+    wg_config: _WorkGroupConfig,
+    table: str,
+    database: str,
+    workgroup: str,
+    s3_output: str | None,
+    encryption: str | None,
+    kms_key: str | None,
+    athena_query_wait_polling_delay: float,
+    boto3_session: boto3.Session | None,
+) -> pd.DataFrame:
+    """Describe a table on Athena DuckDB, in the same format as on the Trino based engines.
+
+    Athena DuckDB's ``DESCRIBE`` returns DuckDB column types but no partition or comment information, which is
+    taken from the Glue Data Catalog instead.
+    """
+    query_id = _start_query_execution(
+        wg_config=wg_config,
+        sql=f"DESCRIBE {_quote_identifier(database)}.{_quote_identifier(table)}",
+        database=database,
+        s3_output=s3_output,
+        workgroup=workgroup,
+        encryption=encryption,
+        kms_key=kms_key,
+        boto3_session=boto3_session,
+    )
+    _executions.wait_query(
+        query_execution_id=query_id,
+        boto3_session=boto3_session,
+        athena_query_wait_polling_delay=athena_query_wait_polling_delay,
+    )
+    engine_column_types: dict[str | None, str | None] = {
+        column_name: column_type
+        for column_name, column_type, *_ in _get_query_result_rows(
+            query_execution_id=query_id, boto3_session=boto3_session
+        )
+    }
+    catalog_columns = catalog.table(database=database, table=table, boto3_session=boto3_session)
+    described = catalog_columns[catalog_columns["Column Name"].isin(engine_column_types)].copy()
+    described["Type"] = described["Column Name"].map(engine_column_types)
+    return described.reset_index(drop=True)
+
+
+def _get_query_result_rows(query_execution_id: str, boto3_session: boto3.Session | None) -> list[list[str | None]]:
+    """Read the rows of a (small) query result with ``GetQueryResults``, without the header row."""
+    client_athena = _utils.client(service_name="athena", session=boto3_session)
+    rows: list[list[str | None]] = []
+    for page in client_athena.get_paginator("get_query_results").paginate(QueryExecutionId=query_execution_id):
+        for row in page["ResultSet"]["Rows"]:
+            rows.append([cell.get("VarCharValue") for cell in row["Data"]])
+    return rows[1:]
+
+
+def _build_ctas_statement(
+    sql: str,
+    fully_qualified_name: str,
+    s3_output: str,
+    ctas_table: str,
+    wg_config: _WorkGroupConfig,
+    storage_format: str | None,
+    write_compression: str | None,
+    partitioning_info: list[str] | None,
+    bucketing_info: typing.BucketingInfoTuple | None,
+    field_delimiter: str | None,
+    schema_only: bool,
+) -> str:
+    """Build the CTAS statement for the workgroup's engine."""
+    if wg_config.duckdb:
+        return _build_duckdb_ctas_sql(
+            sql=sql,
+            fully_qualified_name=fully_qualified_name,
+            location=f"{s3_output}/{ctas_table}/",
+            storage_format=storage_format,
+            write_compression=write_compression,
+            partitioning_info=partitioning_info,
+            bucketing_info=bucketing_info,
+            field_delimiter=field_delimiter,
+            schema_only=schema_only,
+        )
+    workgroup_sets_table_location = wg_config.enforced and not wg_config.managed_results
+    return _build_ctas_sql(
+        sql=sql,
+        fully_qualified_name=fully_qualified_name,
+        s3_output=s3_output,
+        ctas_table=ctas_table,
+        include_external_location=not workgroup_sets_table_location,
+        storage_format=storage_format,
+        write_compression=write_compression,
+        partitioning_info=partitioning_info,
+        bucketing_info=bucketing_info,
+        field_delimiter=field_delimiter,
+        schema_only=schema_only,
+    )
 
 
 def _build_ctas_sql(
@@ -825,6 +950,51 @@ def _build_ctas_sql(
     return ctas_sql
 
 
+def _build_duckdb_ctas_sql(
+    sql: str,
+    fully_qualified_name: str,
+    location: str,
+    storage_format: str | None,
+    write_compression: str | None,
+    partitioning_info: list[str] | None,
+    bucketing_info: typing.BucketingInfoTuple | None,
+    field_delimiter: str | None,
+    schema_only: bool,
+) -> str:
+    """Build a CTAS statement for the Athena DuckDB engine.
+
+    Athena DuckDB requires the table type and location to be specified, partitioning is expressed with a
+    ``PARTITIONED BY`` clause, and bucketed tables can't be written.
+    """
+    if bucketing_info:
+        raise exceptions.InvalidArgumentCombination("Bucketing is not supported by CTAS queries on Athena DuckDB.")
+    options: list[str] = [
+        "type = 'HIVE'",
+        f"location = '{_escape_sql_string_literal(location)}'",
+        f"format = '{storage_format.upper() if storage_format else 'PARQUET'}'",
+    ]
+    if write_compression:
+        options.append(f"write_compression = '{write_compression.upper()}'")
+    if field_delimiter:
+        options.append(f"delimiter = '{_escape_sql_string_literal(field_delimiter)}'")
+    partitioning_str: str = (
+        "PARTITIONED BY (" + ", ".join(_quote_identifier(c) for c in partitioning_info) + ")\n"
+        if partitioning_info
+        else ""
+    )
+    options_str = ",\n".join(f"    {o}" for o in options)
+    schema_only_str: str = "\nWITH NO DATA" if schema_only else ""
+    return f"CREATE TABLE {fully_qualified_name}\n{partitioning_str}WITH (\n{options_str}\n)\nAS {sql}{schema_only_str}"
+
+
+def _escape_sql_string_literal(value: str) -> str:
+    return value.replace("'", "''")
+
+
+def _quote_identifier(identifier: str) -> str:
+    return '"' + identifier.replace('"', '""') + '"'
+
+
 @apply_configs
 def create_ctas_table(
     sql: str,
@@ -853,6 +1023,9 @@ def create_ctas_table(
     """Create a new table populated with the results of a SELECT query.
 
     https://docs.aws.amazon.com/athena/latest/ug/create-table-as.html
+
+    On Athena DuckDB workgroups a Hive table is always created at ``{s3_output}/{ctas_table}/``,
+    and bucketing is not supported.
 
     Parameters
     ----------
@@ -1033,13 +1206,12 @@ def _create_ctas_table(
 
     s3_output = _get_s3_output(s3_output=s3_output, wg_config=wg_config, boto3_session=boto3_session)
     s3_output = s3_output[:-1] if s3_output[-1] == "/" else s3_output
-    workgroup_sets_table_location = wg_config.enforced and not wg_config.managed_results
-    ctas_sql = _build_ctas_sql(
+    ctas_sql = _build_ctas_statement(
         sql=sql,
         fully_qualified_name=fully_qualified_name,
         s3_output=s3_output,
         ctas_table=ctas_table,
-        include_external_location=not workgroup_sets_table_location,
+        wg_config=wg_config,
         storage_format=storage_format,
         write_compression=write_compression,
         partitioning_info=partitioning_info,
@@ -1162,10 +1334,17 @@ def show_create_table(
     >>> df_table = wr.athena.show_create_table(table='my_table', database='default')
 
     """
+    wg_config = _get_workgroup_config(session=boto3_session, workgroup=workgroup)
+    if wg_config.duckdb:
+        raise exceptions.InvalidArgumentValue(
+            "SHOW CREATE TABLE is not supported on Athena DuckDB. Use wr.athena.generate_create_query(), "
+            "which generates the statement from the Glue Data Catalog."
+        )
     query = f"SHOW CREATE TABLE `{table}`;"
     if (database is not None) and (not database.startswith("`")):
         database = f"`{database}`"
-    query_id = _executions.start_query_execution(
+    query_id = _start_query_execution(
+        wg_config=wg_config,
         sql=query,
         database=database,
         s3_output=s3_output,
@@ -1244,6 +1423,9 @@ def generate_create_query(
     table_detail = client_glue.get_table(**_catalog_id(catalog_id=catalog_id, DatabaseName=database, Name=table))[
         "Table"
     ]
+    is_duckdb_view = table_detail.get("Parameters", {}).get("duckdb_view") == "true"
+    if table_detail["TableType"] == "VIRTUAL_VIEW" and is_duckdb_view:
+        return f"""CREATE OR REPLACE VIEW "{table}" AS \n{table_detail["ViewOriginalText"].strip()}"""
     if table_detail["TableType"] == "VIRTUAL_VIEW":
         glue_base64_query: str = table_detail["ViewOriginalText"].replace("/* Presto View: ", "").replace(" */", "")
         glue_query: str = json.loads(base64.b64decode(glue_base64_query))["originalSql"]
