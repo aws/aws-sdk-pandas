@@ -510,8 +510,9 @@ def read_items(  # noqa: PLR0912, PLR0915
 
     Warning
     -------
-    To avoid a potentially costly Scan operation, please make sure to pass arguments such as
-    `partition_values` or `max_items_evaluated`. Note that `filter_expression` is applied AFTER a Scan
+    Use `partition_values` or `key_condition_expression` when you can target
+    specific keys. A `filter_expression` is applied after DynamoDB reads the
+    items, so it does not reduce the read capacity consumed by a Scan.
 
     Note
     ----
@@ -522,8 +523,7 @@ def read_items(  # noqa: PLR0912, PLR0915
 
     Note
     ----
-    If `max_items_evaluated` is specified, then `use_threads=False` is enforced. This is because
-    it's not possible to limit the number of items in a Query/Scan operation across threads.
+    Setting `max_items_evaluated` disables parallel scans.
 
     Parameters
     ----------
@@ -552,8 +552,13 @@ def read_items(  # noqa: PLR0912, PLR0915
     allow_full_scan
         If True, allow full table scan without any filtering. Defaults to False.
     max_items_evaluated
-        Limit the number of items evaluated in case of query or scan operations. Defaults to None (all matching items).
-        When set, `use_threads` is enforced to False.
+        Maximum number of items DynamoDB evaluates per Query or Scan request
+        before applying filters. Pagination can issue multiple requests with the
+        same limit until enough matching items have been found or the results
+        are exhausted. The limit does not cap the total number of items evaluated
+        across requests, and a final page can bring the result count above it.
+        Zero returns an empty result without issuing a Query or Scan. Defaults to
+        None (no explicit limit). This parameter does not apply to key lookups.
     dtype_backend
         Which dtype_backend to use, e.g. whether a DataFrame should have NumPy arrays,
         nullable dtypes are used for all dtypes that have a nullable implementation when
@@ -595,7 +600,7 @@ def read_items(  # noqa: PLR0912, PLR0915
 
     Examples
     --------
-    Reading 5 random items from a table
+    Reading from a table with a per-request evaluation limit of 5
 
     >>> import awswrangler as wr
     >>> df = wr.dynamodb.read_items(table_name='my-table', max_items_evaluated=5)
