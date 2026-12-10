@@ -69,19 +69,18 @@ def _copy(
     )
 
 
-def _list_objects_non_recursive(path: str, boto3_session: boto3.Session | None) -> list[str]:
+def _list_objects_non_recursive(
+    path: str, boto3_session: boto3.Session | None, s3_additional_kwargs: dict[str, Any] | None
+) -> list[str]:
     # Keys directly under this prefix only. Delimiter="/" keeps partition folders out of the listing.
     s3_client = _utils.client(service_name="s3", session=boto3_session)
     bucket, key = _utils.parse_path(path=path)
     prefix = key if (not key or key.endswith("/")) else f"{key}/"
     paginator = s3_client.get_paginator("list_objects_v2")
     paths: list[str] = []
-    for page in paginator.paginate(
-        Bucket=bucket,
-        Prefix=prefix,
-        Delimiter="/",
-        PaginationConfig={"PageSize": 1000},
-    ):
+    kwargs = get_botocore_valid_kwargs(function_name="list_objects_v2", s3_additional_kwargs=s3_additional_kwargs or {})
+    kwargs.update(Bucket=bucket, Prefix=prefix, Delimiter="/", PaginationConfig={"PageSize": 1000})
+    for page in paginator.paginate(**kwargs):
         for content in page.get("Contents") or []:
             obj_key: str = content["Key"]
             if obj_key.endswith("/"):
@@ -175,13 +174,23 @@ def merge_datasets(
     source_path = source_path[:-1] if source_path[-1] == "/" else source_path
     target_path = target_path[:-1] if target_path[-1] == "/" else target_path
 
-    paths: list[str] = list_objects(path=f"{source_path}/", ignore_empty=ignore_empty, boto3_session=boto3_session)
+    paths: list[str] = list_objects(
+        path=f"{source_path}/",
+        ignore_empty=ignore_empty,
+        boto3_session=boto3_session,
+        s3_additional_kwargs=s3_additional_kwargs,
+    )
     if len(paths) < 1:
         return []
 
     if mode == "overwrite":
         _logger.debug("Deleting to overwrite: %s/", target_path)
-        delete_objects(path=f"{target_path}/", use_threads=use_threads, boto3_session=boto3_session)
+        delete_objects(
+            path=f"{target_path}/",
+            use_threads=use_threads,
+            boto3_session=boto3_session,
+            s3_additional_kwargs=s3_additional_kwargs,
+        )
     elif mode == "overwrite_partitions":
         prefix = f"{source_path}/"
         paths_wo_prefix: list[str] = [x[len(prefix) :] if x.startswith(prefix) else x for x in paths]
@@ -195,12 +204,24 @@ def merge_datasets(
                 has_root_files = True
         for path in partitions_paths:
             _logger.debug("Deleting to overwrite_partitions: %s", path)
-            delete_objects(path=path, use_threads=use_threads, boto3_session=boto3_session)
+            delete_objects(
+                path=path,
+                use_threads=use_threads,
+                boto3_session=boto3_session,
+                s3_additional_kwargs=s3_additional_kwargs,
+            )
         if has_root_files:
-            root_objects = _list_objects_non_recursive(path=f"{target_path}/", boto3_session=boto3_session)
+            root_objects = _list_objects_non_recursive(
+                path=f"{target_path}/", boto3_session=boto3_session, s3_additional_kwargs=s3_additional_kwargs
+            )
             if root_objects:
                 _logger.debug("Deleting root objects to overwrite_partitions: %s", root_objects)
-                delete_objects(path=root_objects, use_threads=use_threads, boto3_session=boto3_session)
+                delete_objects(
+                    path=root_objects,
+                    use_threads=use_threads,
+                    boto3_session=boto3_session,
+                    s3_additional_kwargs=s3_additional_kwargs,
+                )
     elif mode != "append":
         raise exceptions.InvalidArgumentValue(f"{mode} is a invalid mode option.")
 
