@@ -76,18 +76,23 @@ def _read_text_files_chunked(
     for path in paths:
         _logger.debug("path: %s", path)
 
-        yield from _read_text_chunked(
-            path=path,
-            chunksize=chunksize,
-            parser_func=parser_func,
-            path_root=path_root,
-            s3_client=s3_client,
-            pandas_kwargs=pandas_kwargs,
-            s3_additional_kwargs=s3_additional_kwargs,
-            dataset=dataset,
-            use_threads=use_threads,
-            version_id=version_ids.get(path) if version_ids else None,
-        )
+        try:
+            yield from _read_text_chunked(
+                path=path,
+                chunksize=chunksize,
+                parser_func=parser_func,
+                path_root=path_root,
+                s3_client=s3_client,
+                pandas_kwargs=pandas_kwargs,
+                s3_additional_kwargs=s3_additional_kwargs,
+                dataset=dataset,
+                use_threads=use_threads,
+                version_id=version_ids.get(path) if version_ids else None,
+            )
+        except botocore.exceptions.ClientError as e:
+            if e.response["Error"]["Code"] == "404":
+                raise exceptions.NoFilesFound(f"No files Found on: {path}.") from e
+            raise
 
 
 def _read_text_file(
