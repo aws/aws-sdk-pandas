@@ -486,7 +486,7 @@ def athena2redshift(  # noqa: PLR0911
         return "VARBYTE"
     if dtype.startswith("decimal"):
         return dtype.upper()
-    if dtype.startswith("array") or dtype.startswith("struct"):
+    if dtype.startswith(("array", "struct", "map")):
         return "SUPER"
     raise exceptions.UnsupportedType(f"Unsupported Redshift type: {dtype}")
 
