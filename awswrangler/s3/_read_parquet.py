@@ -477,6 +477,23 @@ def read_parquet(
     >>> import awswrangler as wr
     >>> df = wr.s3.read_parquet(path=['s3://bucket/filename0.parquet', 's3://bucket/filename1.parquet'])
 
+    Reading a list of candidate keys that may not exist yet
+
+    An explicit list names objects to open directly. To read all existing files under a prefix, pass the prefix
+    as a string and Wrangler lists it first. To read only selected candidates under a common prefix, intersect
+    your list with that listing and handle the empty result before calling ``read_parquet``.
+
+    >>> import awswrangler as wr
+    >>> prefix = 's3://bucket/daily/'
+    >>> candidates = [f'{prefix}2026-01-01.parquet', f'{prefix}2026-01-02.parquet']
+    >>> existing = set(wr.s3.list_objects(prefix, suffix='.parquet'))
+    >>> paths = [path for path in candidates if path in existing]
+    >>> if paths:
+    ...     df = wr.s3.read_parquet(path=paths)
+
+    Listing requires ``s3:ListBucket`` permission. For a few keys spread across unrelated prefixes, check each
+    with ``wr.s3.does_object_exist`` instead. A file deleted after either check can still fail when opened.
+
     Reading in chunks (Chunk by file)
 
     >>> import awswrangler as wr
