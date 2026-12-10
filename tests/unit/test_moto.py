@@ -144,6 +144,20 @@ def test_object_exist_succeed(moto_s3_client: "S3Client") -> None:
     assert result is True
 
 
+@pytest.mark.parametrize("mode", ["w", "wb"])
+@pytest.mark.parametrize("existing", [False, True], ids=["new", "existing"])
+def test_open_s3_object_closing_empty_writer(moto_s3_client: "S3Client", mode: str, existing: bool) -> None:
+    if existing:
+        moto_s3_client.put_object(Bucket="bucket", Key="empty.txt", Body=b"previous contents")
+
+    with wr.s3._fs.open_s3_object("s3://bucket/empty.txt", mode=mode, s3_client=moto_s3_client):
+        pass
+
+    result = moto_s3_client.get_object(Bucket="bucket", Key="empty.txt")
+    assert result["ContentLength"] == 0
+    assert result["Body"].read() == b""
+
+
 @pytest.mark.parametrize(
     "key",
     ["s3://source/file.csv", "archive/s3://source/file.csv", "archive/s3://source/s3://file.csv", "s3://"],
