@@ -128,6 +128,26 @@ def test_get_query_metadata_decimal_types(dtype_backend: str, expected_decimal_t
     assert "name" in meta.dtype
 
 
+@pytest.mark.parametrize("column_type", ["TIMESTAMPTZ", "TIMESTAMP WITH TIME ZONE"])
+def test_timezone_aware_timestamp_pyarrow_result_preserves_timezone(column_type: str) -> None:
+    with patch.object(_utils, "get_query_columns_types", return_value={"value": column_type}):
+        metadata = _utils._get_query_metadata(
+            query_execution_id="query-id",
+            query_execution_payload=_V3_S3_RESULTS_PAYLOAD,
+            dtype_backend="pyarrow",
+        )
+
+    df = _read._build_api_dataframe(
+        rows=[["2024-01-02 03:04:05.123456+05:30"]],
+        columns=["value"],
+        query_metadata=metadata,
+        dtype_backend="pyarrow",
+    )
+
+    assert df["value"].dtype == pd.ArrowDtype(pa.timestamp("ns", tz="UTC"))
+    assert df.loc[0, "value"] == pd.Timestamp("2024-01-01 21:34:05.123456", tz="UTC")
+
+
 def test_get_query_metadata_category_takes_precedence_over_decimal() -> None:
     with patch.object(_utils, "get_query_columns_types", return_value={"amount": "decimal(20,2)"}):
         meta = _utils._get_query_metadata(
