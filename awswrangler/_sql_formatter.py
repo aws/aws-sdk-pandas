@@ -173,6 +173,40 @@ def _create_engine(engine_type: _EngineTypeLiteral) -> _Engine:
     raise exceptions.InvalidArgumentValue(f"Unknown engine type: {engine_type}")
 
 
+def _skip_sql_quoted_text(sql: str, start: int, quote: str, escape_backslash: bool) -> int:
+    position = start + 1
+    while position < len(sql):
+        if escape_backslash and sql[position] == "\\":
+            position += 2
+        elif sql[position] == quote:
+            if position + 1 < len(sql) and sql[position + 1] == quote:
+                position += 2
+            else:
+                return position + 1
+        else:
+            position += 1
+    return position
+
+
+def _skip_sql_comment(sql: str, start: int) -> int:
+    if sql.startswith("--", start):
+        newline = sql.find("\n", start)
+        return len(sql) if newline == -1 else newline + 1
+
+    position = start + 2
+    depth = 1
+    while position < len(sql) and depth:
+        if sql.startswith("/*", position):
+            depth += 1
+            position += 2
+        elif sql.startswith("*/", position):
+            depth -= 1
+            position += 2
+        else:
+            position += 1
+    return position
+
+
 def _process_sql_params(sql: str, params: dict[str, Any] | None, engine_type: _EngineTypeLiteral = "presto") -> str:
     if params is None:
         params = {}
@@ -180,15 +214,26 @@ def _process_sql_params(sql: str, params: dict[str, Any] | None, engine_type: _E
     engine = _create_engine(engine_type)
     processed_params = _format_parameters(params, engine=engine)
 
-    def replace(match: re.Match) -> str:  # type: ignore[type-arg]
-        key = match.group(1)
+    result: list[str] = []
+    position = 0
+    while position < len(sql):
+        if sql.startswith("--", position) or sql.startswith("/*", position):
+            end = _skip_sql_comment(sql, position)
+            result.append(sql[position:end])
+            position = end
+        elif sql[position] in ("'", '"', "`"):
+            quote = sql[position]
+            end = _skip_sql_quoted_text(sql, position, quote, escape_backslash=engine_type == "hive" and quote == "'")
+            result.append(sql[position:end])
+            position = end
+        else:
+            match = _PATTERN.match(sql, position)
+            if match is None:
+                result.append(sql[position])
+                position += 1
+            else:
+                key = match.group(1)
+                result.append(str(processed_params.get(key, match.group(0))))
+                position = match.end()
 
-        if key not in processed_params:
-            # do not replace anything if the parameter is not provided
-            return str(match.group(0))
-
-        return str(processed_params[key])
-
-    sql = _PATTERN.sub(replace, sql)
-
-    return sql
+    return "".join(result)
