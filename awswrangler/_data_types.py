@@ -382,8 +382,10 @@ def athena2pandas(dtype: str, dtype_backend: str | None = None) -> str:  # noqa:
     if dtype in ("hugeint", "uhugeint", "bignum", "varint"):
         # Integers wider than 64 bits are represented as decimals
         return "decimal" if dtype_backend != "pyarrow" else "double[pyarrow]"
-    if dtype in ("timestamp_s", "timestamp_ms", "timestamp_ns", "timestamptz"):
+    if dtype in ("timestamp_s", "timestamp_ms", "timestamp_ns"):
         return "datetime64" if dtype_backend != "pyarrow" else "timestamp[ns][pyarrow]"
+    if dtype in ("timestamptz", "timestamp with time zone"):
+        return "datetime64" if dtype_backend != "pyarrow" else "timestamp[ns, tz=UTC][pyarrow]"
     if dtype == "blob":
         dtype = "varbinary"
     if dtype in ("uuid", "interval", "bit", "time with time zone", "timetz") or dtype.startswith("enum"):
@@ -406,7 +408,7 @@ def athena2pandas(dtype: str, dtype_backend: str | None = None) -> str:  # noqa:
         return "boolean" if dtype_backend != "pyarrow" else "bool[pyarrow]"
     if (dtype == "string") or dtype.startswith("char") or dtype.startswith("varchar"):
         return "string" if dtype_backend != "pyarrow" else "string[pyarrow]"
-    if dtype in ("timestamp", "timestamp with time zone"):
+    if dtype == "timestamp":
         return "datetime64" if dtype_backend != "pyarrow" else "timestamp[ns][pyarrow]"
     if dtype == "date":
         return "date" if dtype_backend != "pyarrow" else "date32[pyarrow]"
