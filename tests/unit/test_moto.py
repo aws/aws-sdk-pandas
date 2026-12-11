@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import copy
+import io
 import json
 import logging
 import os
@@ -18,6 +19,7 @@ import pyarrow as pa
 import pyarrow.parquet as pq
 import pytest
 from botocore.exceptions import ClientError
+from botocore.stub import Stubber
 
 import awswrangler as wr
 from awswrangler._distributed import EngineEnum
@@ -611,6 +613,45 @@ def test_parquet_with_size(moto_s3_client: "S3Client") -> None:
     assert df.shape == (63, 19)
 
 
+def test_parquet_pyarrow_additional_kwargs_reused_across_calls(moto_s3_client: "S3Client") -> None:
+    prefix = f"s3://bucket/{_get_unique_suffix()}"
+    pyarrow_additional_kwargs = {"coerce_timestamps": "us"}
+    df = pd.DataFrame({"c0": [1, 2], "par": ["a", "b"]})
+
+    wr.s3.to_parquet(df=df, path=f"{prefix}/file.parquet", pyarrow_additional_kwargs=pyarrow_additional_kwargs)
+    wr.s3.to_parquet(
+        df=df,
+        path=f"{prefix}/dataset/",
+        dataset=True,
+        partition_cols=["par"],
+        pyarrow_additional_kwargs=pyarrow_additional_kwargs,
+    )
+
+    df2 = wr.s3.read_parquet(path=f"{prefix}/dataset/", dataset=True)
+    assert df2.sort_values("c0")["c0"].tolist() == [1, 2]
+    assert df2.sort_values("c0")["par"].tolist() == ["a", "b"]
+
+
+def test_parquet_write_table_args_applied_to_every_file(moto_s3_client: "S3Client") -> None:
+    key = f"{_get_unique_suffix()}/dataset/"
+    df = pd.DataFrame({"c0": [0, 1, 2, 3], "par": ["a", "a", "b", "b"]})
+
+    paths = wr.s3.to_parquet(
+        df=df,
+        path=f"s3://bucket/{key}",
+        dataset=True,
+        partition_cols=["par"],
+        use_threads=False,
+        pyarrow_additional_kwargs={"write_table_args": {"row_group_size": 1}},
+    )["paths"]
+
+    num_row_groups = {}
+    for path in paths:
+        body = moto_s3_client.get_object(Bucket="bucket", Key=path[len("s3://bucket/") :])["Body"].read()
+        num_row_groups[path.split("/")[-2]] = pq.ParquetFile(io.BytesIO(body)).num_row_groups
+    assert num_row_groups == {"par=a": 2, "par=b": 2}
+
+
 def test_s3_delete_object_success(moto_s3_client: "S3Client") -> None:
     path = "s3://bucket/test.parquet"
     wr.s3.to_parquet(df=get_df_list(), path=path, index=False, dataset=True, partition_cols=["par0", "par1"])
@@ -955,6 +996,57 @@ def test_data_api_rds_read_sql_no_results():
     mock_data_api_connector(con, has_result_set=False)
     dataframe = wr.data_api.rds.read_sql_query("DROP TABLE test", con=con)
     assert dataframe.empty is True
+
+
+@pytest.mark.parametrize("type_name", ["DATETIME", "TIME"])
+@pytest.mark.parametrize(
+    "fraction, microsecond",
+    [
+        ("", 0),
+        (".1", 100000),
+        (".12", 120000),
+        (".123", 123000),
+        (".1234", 123400),
+        (".12345", 123450),
+        (".123456", 123456),
+    ],
+)
+def test_data_api_rds_read_sql_fractional_seconds(type_name: str, fraction: str, microsecond: int) -> None:
+    session = boto3.Session(region_name="us-east-1", aws_access_key_id="testing", aws_secret_access_key="testing")
+    resource_arn = "arn:aws:rds:us-east-1:123456789012:cluster:test"
+    secret_arn = "arn:aws:secretsmanager:us-east-1:123456789012:secret:test"
+    sql = "SELECT temporal_value FROM sample"
+    value = ("2024-01-02 03:04:05" if type_name == "DATETIME" else "03:04:05") + fraction
+    expected_datetime = datetime(2024, 1, 2, 3, 4, 5, microsecond)
+    expected = expected_datetime if type_name == "DATETIME" else expected_datetime.time()
+    with wr.data_api.rds.connect(
+        resource_arn=resource_arn, database="test", secret_arn=secret_arn, boto3_session=session
+    ) as con:
+        with Stubber(con.client) as stubber:
+            stubber.add_response(
+                "execute_statement",
+                {
+                    "columnMetadata": [{"name": "temporal_value", "typeName": type_name}],
+                    "records": [[{"stringValue": value}], [{"isNull": True}]],
+                    "numberOfRecordsUpdated": 0,
+                },
+                {
+                    "resourceArn": resource_arn,
+                    "secretArn": secret_arn,
+                    "database": "test",
+                    "sql": sql,
+                    "includeResultMetadata": True,
+                },
+            )
+
+            result = wr.data_api.rds.read_sql_query(sql, con=con)
+
+            stubber.assert_no_pending_responses()
+
+    assert result.columns.tolist() == ["temporal_value"]
+    assert result.shape == (2, 1)
+    assert result.iloc[0, 0] == expected
+    assert pd.isna(result.iloc[1, 0])
 
 
 def test_create_athena_bucket_owned_by_caller_succeed(moto_aws) -> None:

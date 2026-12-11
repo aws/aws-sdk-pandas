@@ -7,6 +7,7 @@ import io
 import logging
 import sys
 import uuid
+import warnings
 from datetime import date
 from typing import TYPE_CHECKING, Any, Iterator, cast
 
@@ -22,18 +23,22 @@ from awswrangler.athena._utils import (
     _QUERY_WAIT_POLLING_DELAY,
     _apply_formatter,
     _apply_query_metadata,
+    _create_ctas_table,
     _empty_dataframe_response,
     _get_data_manifest,
     _get_query_metadata,
     _get_s3_output,
     _get_workgroup_config,
+    _has_managed_query_results,
+    _is_duckdb_query_execution,
     _QueryMetadata,
     _start_query_execution,
+    _supports_result_stream,
     _WorkGroupConfig,
-    create_ctas_table,
 )
 
 from ._cache import _cache_manager, _CacheInfo, _check_for_cached_results
+from ._result_stream import _fetch_stream_result
 
 if TYPE_CHECKING:
     from mypy_boto3_athena.type_defs import GetQueryResultsOutputTypeDef, RowTypeDef
@@ -425,6 +430,62 @@ def _fetch_api_result(
     return _generator()
 
 
+def _fetch_select_result(
+    query_metadata: _QueryMetadata,
+    keep_files: bool,
+    chunksize: int | bool | None,
+    use_threads: bool | int,
+    boto3_session: boto3.Session | None,
+    s3_additional_kwargs: dict[str, Any] | None,
+    categories: list[str] | None = None,
+    pyarrow_additional_kwargs: dict[str, Any] | None = None,
+    dtype_backend: Literal["numpy_nullable", "pyarrow"] = "numpy_nullable",
+) -> pd.DataFrame | Iterator[pd.DataFrame]:
+    """Fetch the results of a regular (non CTAS/UNLOAD) query using the most efficient available API.
+
+    - Athena DuckDB with managed query results: ``GetQueryResultStream`` (Arrow IPC).
+    - Other managed query results: ``GetQueryResults`` pagination.
+    - Results stored in S3: read the CSV result file.
+    """
+    payload = query_metadata.raw_payload
+    if _is_duckdb_query_execution(payload) and _has_managed_query_results(payload):
+        if _supports_result_stream(boto3_session):
+            return _fetch_stream_result(
+                query_metadata=query_metadata,
+                chunksize=chunksize,
+                use_threads=use_threads,
+                boto3_session=boto3_session,
+                categories=categories,
+                pyarrow_additional_kwargs=pyarrow_additional_kwargs,
+                dtype_backend=dtype_backend,
+            )
+        warnings.warn(
+            "The query ran on Athena DuckDB, but the installed botocore does not support the "
+            "GetQueryResultStream API. Falling back to the slower GetQueryResults API. "
+            "Upgrade boto3/botocore to use GetQueryResultStream.",
+            UserWarning,
+            stacklevel=2,
+        )
+    # The CSV and GetQueryResults readers can't pick chunk sizes, chunksize=True means a single chunk
+    chunksize = sys.maxsize if chunksize is True else chunksize
+    if query_metadata.output_location is None:
+        return _fetch_api_result(
+            query_metadata=query_metadata,
+            chunksize=chunksize,
+            boto3_session=boto3_session,
+            dtype_backend=dtype_backend,
+        )
+    return _fetch_csv_result(
+        query_metadata=query_metadata,
+        keep_files=keep_files,
+        chunksize=chunksize,
+        use_threads=use_threads,
+        boto3_session=boto3_session,
+        s3_additional_kwargs=s3_additional_kwargs,
+        dtype_backend=dtype_backend,
+    )
+
+
 def _resolve_query_with_cache(
     cache_info: _CacheInfo,
     categories: list[str] | None,
@@ -461,26 +522,23 @@ def _resolve_query_with_cache(
             dtype_backend=dtype_backend,
         )
     if cache_info.file_format == "csv":
-        if query_metadata.output_location is None:
-            return _fetch_api_result(
-                query_metadata=query_metadata,
-                chunksize=chunksize,
-                boto3_session=session,
-                dtype_backend=dtype_backend,
-            )
-        return _fetch_csv_result(
+        return _fetch_select_result(
             query_metadata=query_metadata,
             keep_files=True,
             chunksize=chunksize,
             use_threads=use_threads,
             boto3_session=session,
             s3_additional_kwargs=s3_additional_kwargs,
+            categories=categories,
+            pyarrow_additional_kwargs=pyarrow_additional_kwargs,
+            dtype_backend=dtype_backend,
         )
     raise exceptions.InvalidArgumentValue(f"Invalid data type: {cache_info.file_format}.")
 
 
 def _resolve_query_without_cache_ctas(
     sql: str,
+    wg_config: _WorkGroupConfig,
     database: str | None,
     data_source: str | None,
     s3_output: str | None,
@@ -502,7 +560,8 @@ def _resolve_query_without_cache_ctas(
     execution_params: list[str] | None = None,
     dtype_backend: Literal["numpy_nullable", "pyarrow"] = "numpy_nullable",
 ) -> pd.DataFrame | Iterator[pd.DataFrame]:
-    ctas_query_info: dict[str, str | _QueryMetadata] = create_ctas_table(
+    ctas_query_info: dict[str, str | _QueryMetadata] = _create_ctas_table(
+        wg_config=wg_config,
         sql=sql,
         database=database,
         ctas_table=name,
@@ -540,6 +599,7 @@ def _resolve_query_without_cache_ctas(
 def _resolve_query_without_cache_unload(
     sql: str,
     file_format: str,
+    wg_config: _WorkGroupConfig,
     compression: str | None,
     field_delimiter: str | None,
     partitioned_by: list[str] | None,
@@ -563,14 +623,15 @@ def _resolve_query_without_cache_unload(
     query_metadata = _unload(
         sql=sql,
         path=s3_output,
+        wg_config=wg_config,
         file_format=file_format,
         compression=compression,
         field_delimiter=field_delimiter,
         partitioned_by=partitioned_by,
-        workgroup=workgroup,
         database=database,
         encryption=encryption,
         kms_key=kms_key,
+        workgroup=workgroup,
         boto3_session=boto3_session,
         data_source=data_source,
         athena_query_wait_polling_delay=athena_query_wait_polling_delay,
@@ -593,6 +654,7 @@ def _resolve_query_without_cache_unload(
 
 def _resolve_query_without_cache_regular(
     sql: str,
+    wg_config: _WorkGroupConfig,
     database: str | None,
     data_source: str | None,
     s3_output: str | None,
@@ -610,8 +672,8 @@ def _resolve_query_without_cache_regular(
     result_reuse_configuration: dict[str, Any] | None = None,
     dtype_backend: Literal["numpy_nullable", "pyarrow"] = "numpy_nullable",
     client_request_token: str | None = None,
+    pyarrow_additional_kwargs: dict[str, Any] | None = None,
 ) -> pd.DataFrame | Iterator[pd.DataFrame]:
-    wg_config: _WorkGroupConfig = _get_workgroup_config(session=boto3_session, workgroup=workgroup)
     if not wg_config.managed_results:
         s3_output = _get_s3_output(s3_output=s3_output, wg_config=wg_config, boto3_session=boto3_session)
         s3_output = s3_output[:-1] if s3_output[-1] == "/" else s3_output
@@ -639,20 +701,15 @@ def _resolve_query_without_cache_regular(
         athena_query_wait_polling_delay=athena_query_wait_polling_delay,
         dtype_backend=dtype_backend,
     )
-    if wg_config.managed_results:
-        return _fetch_api_result(
-            query_metadata=query_metadata,
-            chunksize=chunksize,
-            boto3_session=boto3_session,
-            dtype_backend=dtype_backend,
-        )
-    return _fetch_csv_result(
+    return _fetch_select_result(
         query_metadata=query_metadata,
         keep_files=keep_files,
         chunksize=chunksize,
         use_threads=use_threads,
         boto3_session=boto3_session,
         s3_additional_kwargs=s3_additional_kwargs,
+        categories=categories,
+        pyarrow_additional_kwargs=pyarrow_additional_kwargs,
         dtype_backend=dtype_backend,
     )
 
@@ -661,6 +718,7 @@ def _resolve_query_without_cache(  # noqa: PLR0913, PLR0917
     sql: str,
     database: str,
     data_source: str | None,
+    wg_config: _WorkGroupConfig,
     ctas_approach: bool,
     unload_approach: bool,
     unload_parameters: typing.AthenaUNLOADSettings | None,
@@ -690,6 +748,16 @@ def _resolve_query_without_cache(  # noqa: PLR0913, PLR0917
 
     Usually called by `read_sql_query` when using cache is not possible.
     """
+    if wg_config.duckdb:
+        if unload_approach:
+            warnings.warn(
+                "unload_approach=True is ignored on Athena DuckDB workgroups.",
+                UserWarning,
+                stacklevel=4,
+            )
+        _logger.debug("Athena DuckDB workgroup, ignoring ctas_approach/unload_approach")
+        ctas_approach = False
+        unload_approach = False
     if ctas_approach is True:
         if ctas_temp_table_name is not None:
             name: str = catalog.sanitize_table_name(ctas_temp_table_name)
@@ -698,6 +766,7 @@ def _resolve_query_without_cache(  # noqa: PLR0913, PLR0917
         try:
             return _resolve_query_without_cache_ctas(
                 sql=sql,
+                wg_config=wg_config,
                 database=database,
                 data_source=data_source,
                 s3_output=s3_output,
@@ -727,6 +796,7 @@ def _resolve_query_without_cache(  # noqa: PLR0913, PLR0917
         return _resolve_query_without_cache_unload(
             sql=sql,
             file_format=unload_parameters.get("file_format") or "PARQUET",
+            wg_config=wg_config,
             compression=unload_parameters.get("compression"),
             field_delimiter=unload_parameters.get("field_delimiter"),
             partitioned_by=unload_parameters.get("partitioned_by"),
@@ -749,6 +819,7 @@ def _resolve_query_without_cache(  # noqa: PLR0913, PLR0917
         )
     return _resolve_query_without_cache_regular(
         sql=sql,
+        wg_config=wg_config,
         database=database,
         data_source=data_source,
         s3_output=s3_output,
@@ -766,11 +837,13 @@ def _resolve_query_without_cache(  # noqa: PLR0913, PLR0917
         result_reuse_configuration=result_reuse_configuration,
         dtype_backend=dtype_backend,
         client_request_token=client_request_token,
+        pyarrow_additional_kwargs=pyarrow_additional_kwargs,
     )
 
 
 def _unload(
     sql: str,
+    wg_config: _WorkGroupConfig,
     path: str | None,
     file_format: str,
     compression: str | None,
@@ -785,7 +858,6 @@ def _unload(
     athena_query_wait_polling_delay: float,
     execution_params: list[str] | None,
 ) -> _QueryMetadata:
-    wg_config: _WorkGroupConfig = _get_workgroup_config(session=boto3_session, workgroup=workgroup)
     s3_output: str = _get_s3_output(s3_output=path, wg_config=wg_config, boto3_session=boto3_session)
     s3_output = s3_output[:-1] if s3_output[-1] == "/" else s3_output
     # Athena does not enforce a Query Result Location for UNLOAD. Thus, the workgroup output location
@@ -867,6 +939,9 @@ def get_query_results(
 ) -> pd.DataFrame | Iterator[pd.DataFrame]:
     """Get AWS Athena SQL query results as a Pandas DataFrame.
 
+    For queries that ran on Athena DuckDB with managed query results, the results are streamed as Apache Arrow
+    with the ``GetQueryResultStream`` API, which requires the ``athena:GetQueryResultStream`` IAM permission.
+
     Parameters
     ----------
     query_execution_id
@@ -939,20 +1014,15 @@ def get_query_results(
             dtype_backend=dtype_backend,
         )
     if statement_type == "DML" and not query_info["Query"].startswith("INSERT"):
-        if query_metadata.output_location is None:
-            return _fetch_api_result(
-                query_metadata=query_metadata,
-                chunksize=chunksize,
-                boto3_session=boto3_session,
-                dtype_backend=dtype_backend,
-            )
-        return _fetch_csv_result(
+        return _fetch_select_result(
             query_metadata=query_metadata,
             keep_files=True,
             chunksize=chunksize,
             use_threads=use_threads,
             boto3_session=boto3_session,
             s3_additional_kwargs=s3_additional_kwargs,
+            categories=categories,
+            pyarrow_additional_kwargs=pyarrow_additional_kwargs,
             dtype_backend=dtype_backend,
         )
     raise exceptions.UndetectedType(f"""Unable to get results for: {query_info["Query"]}.""")
@@ -999,6 +1069,15 @@ def read_sql_query(
       tutorials/019%20-%20Athena%20Cache.html>`_
     - `Global Configurations <https://aws-sdk-pandas.readthedocs.io/en/3.18.0/
       tutorials/021%20-%20Global%20Configurations.html>`_
+
+    **Athena DuckDB**
+
+    The engine is detected twice. Before the query runs, the workgroup configuration decides whether
+    ``ctas_approach`` and ``unload_approach`` can be used; on Athena DuckDB workgroups they are ignored. After the
+    query has run, the engine and result configuration of the query execution decide how its results are read.
+    Results of queries that ran on Athena DuckDB with managed query results, including cached results, are streamed
+    as Apache Arrow with the ``GetQueryResultStream`` API, which requires the ``athena:GetQueryResultStream`` IAM
+    permission.
 
     **There are three approaches available through ctas_approach and unload_approach parameters:**
 
@@ -1185,6 +1264,7 @@ def read_sql_query(
     result_reuse_configuration
         A structure that contains the configuration settings for reusing query results.
         This parameter is only valid when both `ctas_approach` and `unload_approach` are set to `False`.
+        Not supported on Athena DuckDB or in workgroups with managed query results.
         See also: https://docs.aws.amazon.com/athena/latest/ug/reusing-query-results.html
     dtype_backend
         Which dtype_backend to use, e.g. whether a DataFrame should have NumPy arrays,
@@ -1250,7 +1330,6 @@ def read_sql_query(
         raise exceptions.InvalidArgumentCombination(
             "Using `result_reuse_configuration` is only allowed when `ctas_approach=False` and `unload_approach=False`."
         )
-    chunksize = sys.maxsize if ctas_approach is False and chunksize is True else chunksize
 
     # Substitute query parameters if applicable
     sql, execution_params = _apply_formatter(sql, params, paramstyle)
@@ -1290,10 +1369,13 @@ def read_sql_query(
     ctas_bucketing_info = ctas_parameters.get("bucketing_info")
     ctas_write_compression = ctas_parameters.get("compression")
 
+    wg_config: _WorkGroupConfig = _get_workgroup_config(session=boto3_session, workgroup=workgroup)
+
     return _resolve_query_without_cache(
         sql=sql,
         database=database,
         data_source=data_source,
+        wg_config=wg_config,
         ctas_approach=ctas_approach,
         unload_approach=unload_approach,
         unload_parameters=unload_parameters,
@@ -1357,6 +1439,15 @@ def read_sql_table(
       tutorials/019%20-%20Athena%20Cache.html>`_
     - `Global Configurations <https://aws-sdk-pandas.readthedocs.io/en/3.18.0/
       tutorials/021%20-%20Global%20Configurations.html>`_
+
+    **Athena DuckDB**
+
+    The engine is detected twice. Before the query runs, the workgroup configuration decides whether
+    ``ctas_approach`` and ``unload_approach`` can be used; on Athena DuckDB workgroups they are ignored. After the
+    query has run, the engine and result configuration of the query execution decide how its results are read.
+    Results of queries that ran on Athena DuckDB with managed query results, including cached results, are streamed
+    as Apache Arrow with the ``GetQueryResultStream`` API, which requires the ``athena:GetQueryResultStream`` IAM
+    permission.
 
     **There are three approaches available through ctas_approach and unload_approach parameters:**
 
@@ -1655,8 +1746,10 @@ def unload(
     """
     # Substitute query parameters if applicable
     sql, execution_params = _apply_formatter(sql, params, paramstyle)
+    wg_config: _WorkGroupConfig = _get_workgroup_config(session=boto3_session, workgroup=workgroup)
     return _unload(
         sql=sql,
+        wg_config=wg_config,
         path=path,
         file_format=file_format,
         compression=compression,
