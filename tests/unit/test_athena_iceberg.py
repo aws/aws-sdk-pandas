@@ -394,7 +394,11 @@ def test_athena_to_iceberg_schema_evolution_add_columns(
     assert len(column_types) == 3
 
     df_out = wr.athena.read_sql_table(
-        table=glue_table, database=glue_database, ctas_approach=False, unload_approach=False, workgroup=athena_workgroup
+        table=glue_table,
+        database=glue_database,
+        ctas_approach=False,
+        unload_approach=False,
+        workgroup=athena_workgroup,
     )
 
     df_expected = pd.DataFrame(
@@ -405,7 +409,9 @@ def test_athena_to_iceberg_schema_evolution_add_columns(
         },
         dtype="Int64",
     )
-    assert_pandas_equals(df_out.sort_values(by=["c0"]).reset_index(drop=True), df_expected)
+    assert_pandas_equals(
+        df_out.sort_values(by=["c0"]).reset_index(drop=True), df_expected
+    )
 
     df3 = pd.DataFrame({"c0": [12], "c1": [13], "c2": [14], "c3": [15]})
     with pytest.raises(wr.exceptions.InvalidArgumentValue):
@@ -445,7 +451,11 @@ def test_athena_to_iceberg_schema_evolution_modify_columns(
     )
 
     df_out = wr.athena.read_sql_table(
-        table=glue_table, database=glue_database, ctas_approach=False, unload_approach=False, workgroup=athena_workgroup
+        table=glue_table,
+        database=glue_database,
+        ctas_approach=False,
+        unload_approach=False,
+        workgroup=athena_workgroup,
     )
 
     assert len(df_out) == 2
@@ -473,7 +483,11 @@ def test_athena_to_iceberg_schema_evolution_modify_columns(
     )
 
     df2_out = wr.athena.read_sql_table(
-        table=glue_table, database=glue_database, ctas_approach=False, unload_approach=False, workgroup=athena_workgroup
+        table=glue_table,
+        database=glue_database,
+        ctas_approach=False,
+        unload_approach=False,
+        workgroup=athena_workgroup,
     )
 
     assert len(df2_out) == 4
@@ -484,9 +498,16 @@ def test_athena_to_iceberg_schema_evolution_modify_columns(
 
 @pytest.mark.parametrize("schema_evolution", [False, True])
 def test_athena_to_iceberg_schema_evolution_fill_missing_columns(
-    path: str, path2: str, glue_database: str, glue_table: str, schema_evolution: bool, athena_workgroup: str
+    path: str,
+    path2: str,
+    glue_database: str,
+    glue_table: str,
+    schema_evolution: bool,
+    athena_workgroup: str,
 ) -> None:
-    df = pd.DataFrame({"c0": [0, 1, 2], "c1": ["foo", "bar", "baz"], "c2": [10, 11, 12]})
+    df = pd.DataFrame(
+        {"c0": [0, 1, 2], "c1": ["foo", "bar", "baz"], "c2": [10, 11, 12]}
+    )
     wr.athena.to_iceberg(
         df=df,
         database=glue_database,
@@ -511,7 +532,11 @@ def test_athena_to_iceberg_schema_evolution_fill_missing_columns(
     )
 
     df_actual = wr.athena.read_sql_table(
-        table=glue_table, database=glue_database, ctas_approach=False, unload_approach=False, workgroup=athena_workgroup
+        table=glue_table,
+        database=glue_database,
+        ctas_approach=False,
+        unload_approach=False,
+        workgroup=athena_workgroup,
     )
     df_actual = df_actual.sort_values("c0").reset_index(drop=True)
     df_actual["c0"] = df_actual["c0"].astype("int64")
@@ -560,7 +585,9 @@ def test_athena_to_iceberg_schema_evolution_drop_columns_error(
         )
 
 
-def test_to_iceberg_cast(path: str, path2: str, glue_table: str, glue_database: str, athena_workgroup: str) -> None:
+def test_to_iceberg_cast(
+    path: str, path2: str, glue_table: str, glue_database: str, athena_workgroup: str
+) -> None:
     df = pd.DataFrame(
         {
             "c0": [
@@ -603,13 +630,20 @@ def test_to_iceberg_cast(path: str, path2: str, glue_table: str, glue_database: 
         workgroup=athena_workgroup,
     )
     df2 = wr.athena.read_sql_table(
-        database=glue_database, table=glue_table, ctas_approach=False, workgroup=athena_workgroup
+        database=glue_database,
+        table=glue_table,
+        ctas_approach=False,
+        workgroup=athena_workgroup,
     )
     assert pandas_equals(df_expected, df2.sort_values("c0").reset_index(drop=True))
 
 
 def test_athena_to_iceberg_with_hyphenated_table_name(
-    path: str, path2: str, glue_database: str, glue_table_with_hyphenated_name: str, athena_workgroup: str
+    path: str,
+    path2: str,
+    glue_database: str,
+    glue_table_with_hyphenated_name: str,
+    athena_workgroup: str,
 ) -> None:
     df = pd.DataFrame({"c0": [1, 2, 3, 4], "c1": ["foo", "bar", "baz", "boo"]})
     df["c0"] = df["c0"].astype("int")
@@ -666,7 +700,13 @@ def test_athena_to_iceberg_column_comments(
 def test_athena_to_iceberg_merge_into(
     path: str, path2: str, glue_database: str, glue_table: str, athena_workgroup: str
 ) -> None:
-    df = pd.DataFrame({"title": ["Dune", "Fargo"], "year": ["1984", "1996"], "gross": [35_000_000, 60_000_000]})
+    df = pd.DataFrame(
+        {
+            "title": ["Dune", "Fargo"],
+            "year": ["1984", "1996"],
+            "gross": [35_000_000, 60_000_000],
+        }
+    )
     df["title"] = df["title"].astype("string")
     df["year"] = df["year"].astype("string")
     df["gross"] = df["gross"].astype("Int64")
@@ -804,7 +844,13 @@ def test_athena_to_iceberg_merge_into_nulls(
 def test_athena_to_iceberg_merge_into_ignore(
     path: str, path2: str, glue_database: str, glue_table: str, athena_workgroup: str
 ) -> None:
-    df = pd.DataFrame({"title": ["Dune", "Fargo"], "year": ["1984", "1996"], "gross": [35_000_000, 60_000_000]})
+    df = pd.DataFrame(
+        {
+            "title": ["Dune", "Fargo"],
+            "year": ["1984", "1996"],
+            "gross": [35_000_000, 60_000_000],
+        }
+    )
     df["title"] = df["title"].astype("string")
     df["year"] = df["year"].astype("string")
     df["gross"] = df["gross"].astype("Int64")
@@ -964,7 +1010,8 @@ def test_to_iceberg_conditional_merge_string_conditions_truthy(
     glue_table: str,
     athena_workgroup: str,
 ) -> None:
-    today = datetime.datetime.now().replace(microsecond=0)
+    # today = datetime.datetime.now().replace(microsecond=0)
+    today = datetime.datetime.now()
     yesterday = today - datetime.timedelta(days=1)
 
     df = pd.DataFrame(
@@ -1028,7 +1075,8 @@ def test_to_iceberg_conditional_merge_string_conditions_falsy(
     glue_table: str,
     athena_workgroup: str,
 ) -> None:
-    today = datetime.datetime.now().replace(microsecond=0)
+    # today = datetime.datetime.now().replace(microsecond=0)
+    today = datetime.datetime.now()
     yesterday = today - datetime.timedelta(days=1)
 
     df = pd.DataFrame(
@@ -1349,7 +1397,11 @@ def test_athena_iceberg_use_partition_function(
     )
 
     df_out = wr.athena.read_sql_table(
-        table=glue_table, database=glue_database, ctas_approach=False, unload_approach=False, workgroup=athena_workgroup
+        table=glue_table,
+        database=glue_database,
+        ctas_approach=False,
+        unload_approach=False,
+        workgroup=athena_workgroup,
     )
 
     assert len(df_out) == len(df) + len(df2)
@@ -1558,7 +1610,9 @@ def test_extract_column_from_partition_transform_truncate() -> None:
         _extract_column_from_partition_transform,
     )
 
-    assert _extract_column_from_partition_transform("truncate(10, col_name)") == "col_name"
+    assert (
+        _extract_column_from_partition_transform("truncate(10, col_name)") == "col_name"
+    )
 
 
 def test_build_order_by_clause_none() -> None:
@@ -1592,7 +1646,9 @@ def test_escape_athena_dml_identifier_doubles_quotes() -> None:
 
     assert _escape_athena_dml_identifier("name") == "name"
     assert _escape_athena_dml_identifier('a"b') == 'a""b'
-    assert _escape_athena_dml_identifier('x") DROP TABLE t --') == 'x"") DROP TABLE t --'
+    assert (
+        _escape_athena_dml_identifier('x") DROP TABLE t --') == 'x"") DROP TABLE t --'
+    )
 
 
 def test_build_order_by_clause_escapes_identifier() -> None:
@@ -1607,14 +1663,18 @@ def test_escape_athena_ddl_identifier_doubles_backticks() -> None:
 
     assert _escape_athena_ddl_identifier("name") == "name"
     assert _escape_athena_ddl_identifier("a`b") == "a``b"
-    assert _escape_athena_ddl_identifier("x`) DROP TABLE t --") == "x``) DROP TABLE t --"
+    assert (
+        _escape_athena_ddl_identifier("x`) DROP TABLE t --") == "x``) DROP TABLE t --"
+    )
 
 
 def test_alter_iceberg_add_columns_escapes_identifier() -> None:
     # ALTER TABLE is Hive-based DDL: identifiers are backtick-quoted, escaped by doubling `.
     from awswrangler.athena._write_iceberg import _alter_iceberg_table_add_columns_sql
 
-    result = _alter_iceberg_table_add_columns_sql(table="t`1", columns_to_add={"c`) x --": "bigint"})
+    result = _alter_iceberg_table_add_columns_sql(
+        table="t`1", columns_to_add={"c`) x --": "bigint"}
+    )
     assert result == ["ALTER TABLE `t``1` ADD COLUMNS (`c``) x --` bigint)"]
 
 
@@ -1623,7 +1683,9 @@ def test_alter_iceberg_change_columns_escapes_identifier() -> None:
         _alter_iceberg_table_change_columns_sql,
     )
 
-    result = _alter_iceberg_table_change_columns_sql(table="t`1", columns_to_change={"c`x": "bigint"})
+    result = _alter_iceberg_table_change_columns_sql(
+        table="t`1", columns_to_change={"c`x": "bigint"}
+    )
     assert result == ["ALTER TABLE `t``1` CHANGE COLUMN `c``x` `c``x` bigint"]
 
 
@@ -1637,12 +1699,21 @@ def test_merge_iceberg_escapes_malicious_column_name() -> None:
     df = pd.DataFrame({malicious: [1], "v": [2]})
 
     wg_config = wr.athena._utils._WorkGroupConfig(
-        enforced=False, s3_output=None, encryption=None, kms_key=None, managed_results=False
+        enforced=False,
+        s3_output=None,
+        encryption=None,
+        kms_key=None,
+        managed_results=False,
     )
-    with mock.patch.object(_write_iceberg, "_start_query_execution", return_value="qid") as start, mock.patch.object(
-        _write_iceberg, "wait_query"
+    with (
+        mock.patch.object(
+            _write_iceberg, "_start_query_execution", return_value="qid"
+        ) as start,
+        mock.patch.object(_write_iceberg, "wait_query"),
     ):
-        _write_iceberg._merge_iceberg(df=df, database="db", table="t", source_table="src", wg_config=wg_config)
+        _write_iceberg._merge_iceberg(
+            df=df, database="db", table="t", source_table="src", wg_config=wg_config
+        )
 
     sql = start.call_args.kwargs["sql"]
     # The injected identifier must appear only in doubled-quote form, never as a raw closing quote.
@@ -1658,12 +1729,16 @@ def test_create_iceberg_table_escapes_ddl_identifiers() -> None:
 
     df = pd.DataFrame({"c`0": [1]})
 
-    with mock.patch.object(
-        _write_iceberg.catalog,
-        "extract_athena_types",
-        return_value=({"c`0": "bigint"}, {}),
-    ), mock.patch.object(_write_iceberg, "_start_query_execution", return_value="qid") as start, mock.patch.object(
-        _write_iceberg, "wait_query"
+    with (
+        mock.patch.object(
+            _write_iceberg.catalog,
+            "extract_athena_types",
+            return_value=({"c`0": "bigint"}, {}),
+        ),
+        mock.patch.object(
+            _write_iceberg, "_start_query_execution", return_value="qid"
+        ) as start,
+        mock.patch.object(_write_iceberg, "wait_query"),
     ):
         _write_iceberg._create_iceberg_table(
             df=df,
