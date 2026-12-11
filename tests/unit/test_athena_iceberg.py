@@ -1010,8 +1010,7 @@ def test_to_iceberg_conditional_merge_string_conditions_truthy(
     glue_table: str,
     athena_workgroup: str,
 ) -> None:
-    # today = datetime.datetime.now().replace(microsecond=0)
-    today = datetime.datetime.now()
+    today = datetime.datetime.now().replace(microsecond=0)
     yesterday = today - datetime.timedelta(days=1)
 
     df = pd.DataFrame(
@@ -1075,8 +1074,7 @@ def test_to_iceberg_conditional_merge_string_conditions_falsy(
     glue_table: str,
     athena_workgroup: str,
 ) -> None:
-    # today = datetime.datetime.now().replace(microsecond=0)
-    today = datetime.datetime.now()
+    today = datetime.datetime.now().replace(microsecond=0)
     yesterday = today - datetime.timedelta(days=1)
 
     df = pd.DataFrame(
