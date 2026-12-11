@@ -1,9 +1,9 @@
 [project]
 name = "awswrangler"
-version = "3.17.1"
+version = "3.18.0"
 description = "Pandas on AWS."
 authors = [{ name = "Amazon Web Services" }]
-requires-python = ">=3.10, <4.0"
+requires-python = ">=3.11, <4.0"
 readme = "README.md"
 license = "Apache-2.0"
 keywords = [
@@ -11,7 +11,6 @@ keywords = [
     "aws",
 ]
 classifiers = [
-    "Programming Language :: Python :: 3.10",
     "Programming Language :: Python :: 3.11",
     "Programming Language :: Python :: 3.12",
     "Programming Language :: Python :: 3.13",
@@ -19,11 +18,11 @@ classifiers = [
     "Programming Language :: Python :: 3.15",
 ]
 dependencies = [
-    "boto3>=1.20.32,<2",
-    "botocore>=1.23.32,<2",
+    "boto3>=1.38.28,<2",
+    "botocore>=1.38.28,<2",
     "pandas>=1.2.0,<4.0.0",
     "numpy>=1.26,<3.0",
-    "pyarrow>=8.0.0,<27.0.0",
+    "pyarrow>=17.0.0,<27.0.0",
     "typing-extensions>=4.4.0,<5",
     "packaging>=21.1,<27.0",
     "setuptools ; python_version >= '3.12'",
@@ -85,7 +84,7 @@ dev = [
     "s3fs==2026.9.0",
     "tox>=4.23.2,<5",
     "tox-uv==1.36.1",
-    "bump-my-version>=0.29,<1.7",
+    "bump-my-version>=0.29,<1.9",
     "IPython>=8.18.1,<9",
     "jupyterlab~=4.3",
     "nbsphinx>=0.9.6,<0.10",
@@ -127,8 +126,7 @@ exclude = [
 [tool.uv]
 # Force pandas 3 in the lock file; modin's own pandas<2.4 constraint is ignored during resolution
 override-dependencies = [
-    "pandas>=3.0.0,<4.0.0 ; python_version >= '3.11'",
-    "pandas>=2.0.0,<3.0.0 ; python_version < '3.11'",
+    "pandas>=3.0.0,<4.0.0",
     "lxml>=6.1.0",  # CVE-2026-41066: override redshift-connector's <=6.0.2 cap
 ]
 # Pin packages without pre-built wheels for AL2 — temporary fix until CI migrated to AL2023.
@@ -181,7 +179,7 @@ max-returns=6  # Maximum number of return / yield for function / method body.
 max-statements=50  # Maximum number of statements in function / method body.
 
 [tool.mypy]
-python_version = "3.10"
+python_version = "3.11"
 strict = true
 ignore_missing_imports = true
 warn_unused_ignores = true

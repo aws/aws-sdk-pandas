@@ -312,10 +312,8 @@ def _split_map(s: str) -> list[str]:
 
 def athena2pyarrow(dtype: str, df_type: str | None = None) -> pa.DataType:  # noqa: PLR0911,PLR0912
     """Athena to PyArrow data types conversion."""
-    dtype = dtype.strip().lower()
-    if dtype.startswith(("array", "struct", "map")):
-        orig_dtype: str = dtype
-    dtype = dtype.replace(" ", "")
+    orig_dtype: str = dtype.strip()
+    dtype = orig_dtype.lower().replace(" ", "")
     if dtype == "tinyint":
         return pa.int8()
     if dtype == "smallint":
@@ -348,8 +346,9 @@ def athena2pyarrow(dtype: str, df_type: str | None = None) -> pa.DataType:  # no
     if dtype in ("binary", "varbinary"):
         return pa.binary()
     if dtype.startswith("decimal") is True:
-        precision, scale = dtype.replace("decimal(", "").replace(")", "").split(sep=",")
-        return pa.decimal128(precision=int(precision), scale=int(scale))
+        # The scale is optional in Athena and defaults to 0, e.g. decimal(15)
+        precision, _, scale = dtype.replace("decimal(", "").replace(")", "").partition(",")
+        return pa.decimal128(precision=int(precision), scale=int(scale or 0))
     if dtype.startswith("array") is True:
         return pa.list_(value_type=athena2pyarrow(dtype=orig_dtype[6:-1]), list_size=-1)
     if dtype.startswith("struct") is True:
@@ -362,9 +361,35 @@ def athena2pyarrow(dtype: str, df_type: str | None = None) -> pa.DataType:  # no
     raise exceptions.UnsupportedType(f"Unsupported Athena type: {dtype}")
 
 
-def athena2pandas(dtype: str, dtype_backend: str | None = None) -> str:  # noqa: PLR0911
-    """Athena to Pandas data types conversion."""
-    dtype = dtype.lower()
+def athena2pandas(dtype: str, dtype_backend: str | None = None) -> str:  # noqa: PLR0911,PLR0912
+    """Athena to Pandas data types conversion.
+
+    Handles both the Trino based engines' type names and the Athena DuckDB type names
+    (e.g. ``INTEGER[]``, ``BLOB``, ``UBIGINT``, ``TIMESTAMP_NS``).
+    """
+    dtype = dtype.strip().lower()
+    if dtype.endswith("]"):
+        # DuckDB list (INTEGER[]) and array (INTEGER[3]) types
+        return "object"
+    if dtype == "utinyint":
+        return "UInt8" if dtype_backend != "pyarrow" else "uint8[pyarrow]"
+    if dtype == "usmallint":
+        return "UInt16" if dtype_backend != "pyarrow" else "uint16[pyarrow]"
+    if dtype == "uinteger":
+        return "UInt32" if dtype_backend != "pyarrow" else "uint32[pyarrow]"
+    if dtype == "ubigint":
+        return "UInt64" if dtype_backend != "pyarrow" else "uint64[pyarrow]"
+    if dtype in ("hugeint", "uhugeint", "bignum", "varint"):
+        # Integers wider than 64 bits are represented as decimals
+        return "decimal" if dtype_backend != "pyarrow" else "double[pyarrow]"
+    if dtype in ("timestamp_s", "timestamp_ms", "timestamp_ns", "timestamptz"):
+        return "datetime64" if dtype_backend != "pyarrow" else "timestamp[ns][pyarrow]"
+    if dtype == "blob":
+        dtype = "varbinary"
+    if dtype in ("uuid", "interval", "bit", "time with time zone", "timetz") or dtype.startswith("enum"):
+        return "string" if dtype_backend != "pyarrow" else "string[pyarrow]"
+    if dtype.startswith("union"):
+        return "object"
     if dtype == "tinyint":
         return "Int8" if dtype_backend != "pyarrow" else "int8[pyarrow]"
     if dtype == "smallint":
@@ -379,7 +404,7 @@ def athena2pandas(dtype: str, dtype_backend: str | None = None) -> str:  # noqa:
         return "float64" if dtype_backend != "pyarrow" else "double[pyarrow]"
     if dtype == "boolean":
         return "boolean" if dtype_backend != "pyarrow" else "bool[pyarrow]"
-    if (dtype in ("string", "uuid")) or dtype.startswith("char") or dtype.startswith("varchar"):
+    if (dtype == "string") or dtype.startswith("char") or dtype.startswith("varchar"):
         return "string" if dtype_backend != "pyarrow" else "string[pyarrow]"
     if dtype in ("timestamp", "timestamp with time zone"):
         return "datetime64" if dtype_backend != "pyarrow" else "timestamp[ns][pyarrow]"

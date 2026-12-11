@@ -115,7 +115,7 @@ def _write_chunk(
     use_threads: bool | int,
     encryption_configuration: ArrowEncryptionConfiguration | None,
 ) -> list[str]:
-    write_table_args = _get_write_table_args(pyarrow_additional_kwargs)
+    write_table_args, pyarrow_additional_kwargs = _get_write_table_args(pyarrow_additional_kwargs)
     with _new_writer(
         file_path=file_path,
         compression=compression,
@@ -207,7 +207,7 @@ def _to_parquet(
             encryption_configuration=encryption_configuration,
         )
     else:
-        write_table_args = _get_write_table_args(pyarrow_additional_kwargs)
+        write_table_args, pyarrow_additional_kwargs = _get_write_table_args(pyarrow_additional_kwargs)
         with _new_writer(
             file_path=file_path,
             compression=compression,
@@ -437,18 +437,18 @@ def to_parquet(
     concurrent_partitioning
         If True will increase the parallelism level during the partitions writing. It will decrease the
         writing time and increase the memory usage.
-        https://aws-sdk-pandas.readthedocs.io/en/3.17.1/tutorials/022%20-%20Writing%20Partitions%20Concurrently.html
+        https://aws-sdk-pandas.readthedocs.io/en/3.18.0/tutorials/022%20-%20Writing%20Partitions%20Concurrently.html
     mode
         ``append`` (Default), ``overwrite``, ``overwrite_partitions``. Only takes effect if dataset=True.
         For details check the related tutorial:
-        https://aws-sdk-pandas.readthedocs.io/en/3.17.1/tutorials/004%20-%20Parquet%20Datasets.html
+        https://aws-sdk-pandas.readthedocs.io/en/3.18.0/tutorials/004%20-%20Parquet%20Datasets.html
     catalog_versioning
         If True and `mode="overwrite"`, creates an archived version of the table catalog before updating it.
     schema_evolution
         If True allows schema evolution (new or missing columns), otherwise a exception will be raised. True by default.
         (Only considered if dataset=True and mode in ("append", "overwrite_partitions"))
         Related tutorial:
-        https://aws-sdk-pandas.readthedocs.io/en/3.17.1/tutorials/014%20-%20Schema%20Evolution.html
+        https://aws-sdk-pandas.readthedocs.io/en/3.18.0/tutorials/014%20-%20Schema%20Evolution.html
     database
         Glue/Athena catalog: Database name.
     table
