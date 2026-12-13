@@ -48,7 +48,7 @@ def test_athena_cache(wr, path, glue_database, glue_table, workgroup1):
 
 
 @pytest.mark.parametrize("data_source", [None, "AwsDataCatalog"])
-def test_cache_query_ctas_approach_true(wr, path, glue_database, glue_table, data_source):
+def test_cache_query_ctas_approach_true(wr, path, glue_database, glue_table, data_source, athena_workgroup):
     df = pd.DataFrame({"c0": [0, None]}, dtype="Int64")
     wr.s3.to_parquet(
         df=df,
@@ -74,6 +74,7 @@ def test_cache_query_ctas_approach_true(wr, path, glue_database, glue_table, dat
             ctas_approach=True,
             athena_cache_settings={"max_cache_seconds": 0},
             data_source=data_source,
+            workgroup=athena_workgroup,
         )
         mocked_cache_attempt.assert_called()
         assert df.shape == df2.shape
@@ -86,6 +87,7 @@ def test_cache_query_ctas_approach_true(wr, path, glue_database, glue_table, dat
             ctas_approach=True,
             athena_cache_settings={"max_cache_seconds": 900},
             data_source=data_source,
+            workgroup=athena_workgroup,
         )
         resolve_no_cache.assert_not_called()
         assert df.shape == df3.shape
@@ -94,7 +96,7 @@ def test_cache_query_ctas_approach_true(wr, path, glue_database, glue_table, dat
 
 
 @pytest.mark.parametrize("data_source", [None, "AwsDataCatalog"])
-def test_cache_query_ctas_approach_false(wr, path, glue_database, glue_table, data_source):
+def test_cache_query_ctas_approach_false(wr, path, glue_database, glue_table, data_source, athena_workgroup):
     df = pd.DataFrame({"c0": [0, None]}, dtype="Int64")
     wr.s3.to_parquet(
         df=df,
@@ -120,6 +122,7 @@ def test_cache_query_ctas_approach_false(wr, path, glue_database, glue_table, da
             ctas_approach=False,
             athena_cache_settings={"max_cache_seconds": 0},
             data_source=data_source,
+            workgroup=athena_workgroup,
         )
         mocked_cache_attempt.assert_called()
         assert df.shape == df2.shape
@@ -132,6 +135,7 @@ def test_cache_query_ctas_approach_false(wr, path, glue_database, glue_table, da
             ctas_approach=False,
             athena_cache_settings={"max_cache_seconds": 900},
             data_source=data_source,
+            workgroup=athena_workgroup,
         )
         resolve_no_cache.assert_not_called()
         assert df.shape == df3.shape
@@ -139,7 +143,7 @@ def test_cache_query_ctas_approach_false(wr, path, glue_database, glue_table, da
         ensure_athena_query_metadata(df=df3, ctas_approach=False, encrypted=False)
 
 
-def test_cache_query_semicolon(wr, path, glue_database, glue_table):
+def test_cache_query_semicolon(wr, path, glue_database, glue_table, athena_workgroup):
     df = pd.DataFrame({"c0": [0, None]}, dtype="Int64")
     wr.s3.to_parquet(df=df, path=path, dataset=True, mode="overwrite", database=glue_database, table=glue_table)
 
@@ -152,6 +156,7 @@ def test_cache_query_semicolon(wr, path, glue_database, glue_table):
             database=glue_database,
             ctas_approach=True,
             athena_cache_settings={"max_cache_seconds": 0},
+            workgroup=athena_workgroup,
         )
         mocked_cache_attempt.assert_called()
         assert df.shape == df2.shape
@@ -163,13 +168,14 @@ def test_cache_query_semicolon(wr, path, glue_database, glue_table):
             database=glue_database,
             ctas_approach=True,
             athena_cache_settings={"max_cache_seconds": 900},
+            workgroup=athena_workgroup,
         )
         resolve_no_cache.assert_not_called()
         assert df.shape == df3.shape
         assert df.c0.sum() == df3.c0.sum()
 
 
-def test_local_cache(wr, path, glue_database, glue_table):
+def test_local_cache(wr, path, glue_database, glue_table, athena_workgroup):
     wr.config.max_local_cache_entries = 1
 
     df = pd.DataFrame({"c0": [0, None]}, dtype="Int64")
@@ -187,6 +193,7 @@ def test_local_cache(wr, path, glue_database, glue_table):
             database=glue_database,
             ctas_approach=True,
             athena_cache_settings={"max_cache_seconds": 0},
+            workgroup=athena_workgroup,
         )
         mocked_cache_attempt.assert_called()
         assert df.shape == df2.shape
@@ -199,6 +206,7 @@ def test_local_cache(wr, path, glue_database, glue_table):
             database=glue_database,
             ctas_approach=True,
             athena_cache_settings={"max_cache_seconds": 0},
+            workgroup=athena_workgroup,
         )
         mocked_cache_attempt.assert_called()
         assert df.shape == df3.shape
@@ -226,7 +234,7 @@ def test_paginated_remote_cache(wr, path, glue_database, glue_table, workgroup1)
 
 
 @pytest.mark.parametrize("data_source", [None, "AwsDataCatalog"])
-def test_cache_start_query(wr, path, glue_database, glue_table, data_source):
+def test_cache_start_query(wr, path, glue_database, glue_table, data_source, athena_workgroup):
     df = pd.DataFrame({"c0": [0, None]}, dtype="Int64")
     wr.s3.to_parquet(
         df=df,
@@ -247,7 +255,10 @@ def test_cache_start_query(wr, path, glue_database, glue_table, data_source):
         return_value=wr.athena._read._CacheInfo(has_valid_cache=False),
     ) as mocked_cache_attempt:
         query_id = wr.athena.start_query_execution(
-            sql=f"SELECT * FROM {glue_table}", database=glue_database, data_source=data_source
+            sql=f"SELECT * FROM {glue_table}",
+            database=glue_database,
+            data_source=data_source,
+            workgroup=athena_workgroup,
         )
         mocked_cache_attempt.assert_called()
 
@@ -260,12 +271,13 @@ def test_cache_start_query(wr, path, glue_database, glue_table, data_source):
             database=glue_database,
             data_source=data_source,
             athena_cache_settings={"max_cache_seconds": 900},
+            workgroup=athena_workgroup,
         )
         internal_start_query.assert_not_called()
         assert query_id == query_id_2
 
 
-def test_start_query_client_request_token(wr, path, glue_database, glue_table):
+def test_start_query_client_request_token(wr, path, glue_database, glue_table, athena_workgroup):
     df = pd.DataFrame({"c0": [0, None]}, dtype="Int64")
 
     wr.s3.to_parquet(
@@ -282,11 +294,13 @@ def test_start_query_client_request_token(wr, path, glue_database, glue_table):
         sql=f"SELECT * FROM {glue_table}",
         database=glue_database,
         client_request_token=client_request_token,
+        workgroup=athena_workgroup,
     )
     query_id_2 = wr.athena.start_query_execution(
         sql=f"SELECT * FROM {glue_table}",
         database=glue_database,
         client_request_token=client_request_token,
+        workgroup=athena_workgroup,
     )
 
     assert query_id_1 == query_id_2
