@@ -199,14 +199,16 @@ def test_catalog_get_databases(glue_database: str) -> None:
     assert glue_database in dbs
 
 
-def test_catalog_versioning(path: str, glue_database: str, glue_table: str, glue_table2: str) -> None:
+def test_catalog_versioning(
+    path: str, glue_database: str, glue_table: str, glue_table2: str, athena_workgroup: str
+) -> None:
     # Version 1 - Parquet
     df = pd.DataFrame({"c0": [1, 2]})
     wr.s3.to_parquet(df=df, path=path, dataset=True, database=glue_database, table=glue_table, mode="overwrite")[
         "paths"
     ]
     assert wr.catalog.get_table_number_of_versions(table=glue_table, database=glue_database) == 1
-    df = wr.athena.read_sql_table(table=glue_table, database=glue_database)
+    df = wr.athena.read_sql_table(table=glue_table, database=glue_database, workgroup=athena_workgroup)
     assert len(df.index) == 2
     assert len(df.columns) == 1
     assert str(df.c0.dtype).startswith("Int")
@@ -223,7 +225,7 @@ def test_catalog_versioning(path: str, glue_database: str, glue_table: str, glue
         catalog_versioning=True,
     )
     assert wr.catalog.get_table_number_of_versions(table=glue_table, database=glue_database) == 2
-    df = wr.athena.read_sql_table(table=glue_table, database=glue_database)
+    df = wr.athena.read_sql_table(table=glue_table, database=glue_database, workgroup=athena_workgroup)
     assert len(df.index) == 2
     assert len(df.columns) == 1
     assert str(df.c1.dtype) == "string"
@@ -241,7 +243,7 @@ def test_catalog_versioning(path: str, glue_database: str, glue_table: str, glue
         index=False,
     )
     assert wr.catalog.get_table_number_of_versions(table=glue_table2, database=glue_database) == 1
-    df = wr.athena.read_sql_table(table=glue_table2, database=glue_database)
+    df = wr.athena.read_sql_table(table=glue_table2, database=glue_database, workgroup=athena_workgroup)
     assert len(df.index) == 2
     assert len(df.columns) == 1
     assert str(df.c1.dtype).startswith("float")
@@ -260,7 +262,7 @@ def test_catalog_versioning(path: str, glue_database: str, glue_table: str, glue
         index=False,
     )
     assert wr.catalog.get_table_number_of_versions(table=glue_table2, database=glue_database) == 1
-    df = wr.athena.read_sql_table(table=glue_table2, database=glue_database)
+    df = wr.athena.read_sql_table(table=glue_table2, database=glue_database, workgroup=athena_workgroup)
     assert len(df.index) == 2
     assert len(df.columns) == 1
     assert str(df.c1.dtype).startswith("boolean")
@@ -279,13 +281,13 @@ def test_catalog_versioning(path: str, glue_database: str, glue_table: str, glue
         index=False,
     )
     assert wr.catalog.get_table_number_of_versions(table=glue_table2, database=glue_database) == 2
-    df = wr.athena.read_sql_table(table=glue_table2, database=glue_database)
+    df = wr.athena.read_sql_table(table=glue_table2, database=glue_database, workgroup=athena_workgroup)
     assert len(df.index) == 2
     assert len(df.columns) == 1
     assert str(df.c1.dtype).startswith("boolean")
 
 
-def test_catalog_parameters(path: str, glue_database: str, glue_table: str) -> None:
+def test_catalog_parameters(path: str, glue_database: str, glue_table: str, athena_workgroup: str) -> None:
     wr.s3.to_parquet(
         df=pd.DataFrame({"c0": [1, 2]}),
         path=path,
@@ -313,7 +315,7 @@ def test_catalog_parameters(path: str, glue_database: str, glue_table: str) -> N
     assert pars.get("b") is None
     assert pars.get("c") is None
     assert pars["d"] == "4"
-    df = wr.athena.read_sql_table(table=glue_table, database=glue_database)
+    df = wr.athena.read_sql_table(table=glue_table, database=glue_database, workgroup=athena_workgroup)
     assert len(df.index) == 2
     assert len(df.columns) == 1
     assert df.c0.sum() == 3
@@ -335,13 +337,13 @@ def test_catalog_parameters(path: str, glue_database: str, glue_table: str) -> N
     assert pars.get("c") is None
     assert pars["d"] == "4"
     assert pars["e"] == "5"
-    df = wr.athena.read_sql_table(table=glue_table, database=glue_database)
+    df = wr.athena.read_sql_table(table=glue_table, database=glue_database, workgroup=athena_workgroup)
     assert len(df.index) == 4
     assert len(df.columns) == 1
     assert df.c0.sum() == 10
 
 
-def test_catalog_columns(path: str, glue_table: str, glue_database: str) -> None:
+def test_catalog_columns(path: str, glue_table: str, glue_database: str, athena_workgroup: str) -> None:
     wr.s3.to_parquet(
         df=get_df_csv()[["id", "date", "timestamp", "par0", "par1"]],
         path=path,
@@ -355,7 +357,7 @@ def test_catalog_columns(path: str, glue_table: str, glue_database: str) -> None
         table=glue_table,
         database=glue_database,
     )
-    df2 = wr.athena.read_sql_table(glue_table, glue_database)
+    df2 = wr.athena.read_sql_table(glue_table, glue_database, workgroup=athena_workgroup)
     assert len(df2.index) == 3
     assert len(df2.columns) == 5
     assert df2["id"].sum() == 6
@@ -374,7 +376,7 @@ def test_catalog_columns(path: str, glue_table: str, glue_database: str) -> None
         table=glue_table,
         database=glue_database,
     )
-    df2 = wr.athena.read_sql_table(glue_table, glue_database)
+    df2 = wr.athena.read_sql_table(glue_table, glue_database, workgroup=athena_workgroup)
     assert len(df2.index) == 3
     assert len(df2.columns) == 5
     assert df2["id"].sum() == 9

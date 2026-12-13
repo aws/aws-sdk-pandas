@@ -12,7 +12,7 @@ logging.getLogger("awswrangler").setLevel(logging.DEBUG)
 pytestmark = pytest.mark.distributed
 
 
-def test_to_parquet_projection_integer(glue_database, glue_table, path):
+def test_to_parquet_projection_integer(glue_database, glue_table, path, athena_workgroup):
     df = pd.DataFrame({"c0": [0, 1, 2], "c1": [0, 1, 2], "c2": [0, 100, 200], "c3": [0, 1, 2]})
     wr.s3.to_parquet(
         df=df,
@@ -31,7 +31,7 @@ def test_to_parquet_projection_integer(glue_database, glue_table, path):
             "projection_digits": {"c3": "1"},
         },
     )
-    df2 = wr.athena.read_sql_table(glue_table, glue_database)
+    df2 = wr.athena.read_sql_table(glue_table, glue_database, workgroup=athena_workgroup)
     assert df.shape == df2.shape
     assert df.c0.sum() == df2.c0.sum()
     assert df.c1.sum() == df2.c1.sum()
@@ -39,7 +39,7 @@ def test_to_parquet_projection_integer(glue_database, glue_table, path):
     assert df.c3.sum() == df2.c3.sum()
 
 
-def test_to_parquet_projection_enum(glue_database, glue_table, path):
+def test_to_parquet_projection_enum(glue_database, glue_table, path, athena_workgroup):
     df = pd.DataFrame({"c0": [0, 1, 2], "c1": [1, 2, 3], "c2": ["foo", "boo", "bar"]})
     wr.s3.to_parquet(
         df=df,
@@ -56,13 +56,13 @@ def test_to_parquet_projection_enum(glue_database, glue_table, path):
             "projection_values": {"c1": "1,2,3", "c2": "foo,boo,bar"},
         },
     )
-    df2 = wr.athena.read_sql_table(glue_table, glue_database)
+    df2 = wr.athena.read_sql_table(glue_table, glue_database, workgroup=athena_workgroup)
     assert df.shape == df2.shape
     assert df.c0.sum() == df2.c0.sum()
     assert df.c1.sum() == df2.c1.sum()
 
 
-def test_to_parquet_projection_date(glue_database, glue_table, path):
+def test_to_parquet_projection_date(glue_database, glue_table, path, athena_workgroup):
     df = pd.DataFrame(
         {
             "c0": [0, 1, 2],
@@ -85,12 +85,12 @@ def test_to_parquet_projection_date(glue_database, glue_table, path):
             "projection_ranges": {"c1": "2020-01-01,2020-01-03", "c2": "2020-01-01 01:01:00,2020-01-01 01:01:03"},
         },
     )
-    df2 = wr.athena.read_sql_table(glue_table, glue_database)
+    df2 = wr.athena.read_sql_table(glue_table, glue_database, workgroup=athena_workgroup)
     assert df.shape == df2.shape
     assert df.c0.sum() == df2.c0.sum()
 
 
-def test_to_parquet_projection_injected(glue_database, glue_table, path):
+def test_to_parquet_projection_injected(glue_database, glue_table, path, athena_workgroup):
     df = pd.DataFrame({"c0": [0, 1, 2], "c1": ["foo", "boo", "bar"], "c2": ["0", "1", "2"]})
     wr.s3.to_parquet(
         df=df,
@@ -106,12 +106,14 @@ def test_to_parquet_projection_injected(glue_database, glue_table, path):
             "projection_types": {"c1": "injected", "c2": "injected"},
         },
     )
-    df2 = wr.athena.read_sql_query(f"SELECT * FROM {glue_table} WHERE c1='foo' AND c2='0'", glue_database)
+    df2 = wr.athena.read_sql_query(
+        f"SELECT * FROM {glue_table} WHERE c1='foo' AND c2='0'", glue_database, workgroup=athena_workgroup
+    )
     assert df2.shape == (1, 3)
     assert df2.c0.iloc[0] == 0
 
 
-def test_to_parquet_storage_location(glue_database, glue_table, path):
+def test_to_parquet_storage_location(glue_database, glue_table, path, athena_workgroup):
     from pandas.testing import assert_frame_equal
 
     df1 = pd.DataFrame({"c0": [0], "c1": ["foo"], "c2": ["0"]})
@@ -135,7 +137,9 @@ def test_to_parquet_storage_location(glue_database, glue_table, path):
         },
     )
 
-    df5 = wr.athena.read_sql_query(f"SELECT * FROM {glue_table} WHERE c1='foo' AND c2='0'", glue_database)
+    df5 = wr.athena.read_sql_query(
+        f"SELECT * FROM {glue_table} WHERE c1='foo' AND c2='0'", glue_database, workgroup=athena_workgroup
+    )
     assert_frame_equal(
         to_pandas(df1),
         to_pandas(df5),

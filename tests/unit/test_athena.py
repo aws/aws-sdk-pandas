@@ -35,7 +35,7 @@ logging.getLogger("awswrangler").setLevel(logging.DEBUG)
 pytestmark = pytest.mark.distributed
 
 
-def test_start_query_execution_with_result_reuse_configuration(path, glue_database, glue_table):
+def test_start_query_execution_with_result_reuse_configuration(path, glue_database, glue_table, athena_workgroup):
     df = pd.DataFrame({"c0": [0, 1], "c1": ["foo", "bar"]})
     wr.s3.to_parquet(
         df=df,
@@ -49,21 +49,29 @@ def test_start_query_execution_with_result_reuse_configuration(path, glue_databa
     sql = f"select * from {glue_table}"
     result_reuse_configuration = {"ResultReuseByAgeConfiguration": {"Enabled": True, "MaxAgeInMinutes": 1}}
     query_execution_result1 = wr.athena.start_query_execution(
-        sql=sql, database=glue_database, result_reuse_configuration=result_reuse_configuration, wait=True
+        sql=sql,
+        database=glue_database,
+        result_reuse_configuration=result_reuse_configuration,
+        wait=True,
+        workgroup=athena_workgroup,
     )
     assert query_execution_result1["Query"] == sql
     assert query_execution_result1["ResultReuseConfiguration"] == result_reuse_configuration
     assert not query_execution_result1["Statistics"]["ResultReuseInformation"]["ReusedPreviousResult"]
 
     query_execution_result2 = wr.athena.start_query_execution(
-        sql=sql, database=glue_database, result_reuse_configuration=result_reuse_configuration, wait=True
+        sql=sql,
+        database=glue_database,
+        result_reuse_configuration=result_reuse_configuration,
+        wait=True,
+        workgroup=athena_workgroup,
     )
     assert query_execution_result2["Query"] == sql
     assert query_execution_result2["ResultReuseConfiguration"] == result_reuse_configuration
     assert query_execution_result2["Statistics"]["ResultReuseInformation"]["ReusedPreviousResult"]
 
 
-def test_read_sql_query_with_result_reuse_configuration(path, glue_database, glue_table):
+def test_read_sql_query_with_result_reuse_configuration(path, glue_database, glue_table, athena_workgroup):
     df = pd.DataFrame({"c0": [0, 1], "c1": ["foo", "bar"]})
     wr.s3.to_parquet(
         df=df,
@@ -82,6 +90,7 @@ def test_read_sql_query_with_result_reuse_configuration(path, glue_database, glu
         ctas_approach=False,
         unload_approach=False,
         result_reuse_configuration=result_reuse_configuration,
+        workgroup=athena_workgroup,
     )
     df2 = wr.athena.read_sql_query(
         sql=sql,
@@ -89,19 +98,21 @@ def test_read_sql_query_with_result_reuse_configuration(path, glue_database, glu
         ctas_approach=False,
         unload_approach=False,
         result_reuse_configuration=result_reuse_configuration,
+        workgroup=athena_workgroup,
     )
     assert pandas_equals(df1, df2)
     assert not df1.query_metadata["Statistics"]["ResultReuseInformation"]["ReusedPreviousResult"]
     assert df2.query_metadata["Statistics"]["ResultReuseInformation"]["ReusedPreviousResult"]
 
 
-def test_read_sql_query_with_result_reuse_configuration_error(glue_database):
+def test_read_sql_query_with_result_reuse_configuration_error(glue_database, athena_workgroup):
     # default behavior: ctas_approach is True and unload_approach is False
     with pytest.raises(wr.exceptions.InvalidArgumentCombination):
         wr.athena.read_sql_query(
             sql="select 1",
             database=glue_database,
             result_reuse_configuration={"ResultReuseByAgeConfiguration": {"Enabled": True, "MaxAgeInMinutes": 1}},
+            workgroup=athena_workgroup,
         )
 
     # ctas_approach is False and default unload_approach is False
@@ -112,6 +123,7 @@ def test_read_sql_query_with_result_reuse_configuration_error(glue_database):
             ctas_approach=False,
             unload_approach=True,
             result_reuse_configuration={"ResultReuseByAgeConfiguration": {"Enabled": True, "MaxAgeInMinutes": 1}},
+            workgroup=athena_workgroup,
         )
 
 
@@ -126,6 +138,44 @@ def test_read_sql_query_managed_results(glue_database, workgroup_managed):
     assert df["c"].tolist() == [1]
     assert df.query_metadata["Status"]["State"] == "SUCCEEDED"
     assert df.query_metadata.get("ResultConfiguration", {}).get("OutputLocation") is None
+
+
+@pytest.mark.parametrize(
+    "ctas_approach,unload_approach,sql,expected",
+    [
+        (True, False, "SELECT 1 AS c", [1]),
+        (True, False, "SELECT 1 AS c WHERE false", []),
+        (False, True, "SELECT 1 AS c", [1]),
+    ],
+    ids=["ctas", "ctas-empty", "unload"],
+)
+def test_read_sql_query_managed_results_ctas_and_unload(
+    glue_database, workgroup_managed, path, ctas_approach, unload_approach, sql, expected
+):
+    df = wr.athena.read_sql_query(
+        sql=sql,
+        database=glue_database,
+        workgroup=workgroup_managed,
+        ctas_approach=ctas_approach,
+        unload_approach=unload_approach,
+        s3_output=path,
+        keep_files=False,
+    )
+    assert df["c"].tolist() == expected
+    assert wr.s3.list_objects(path) == []
+
+
+def test_get_query_results_managed_results_ctas(glue_database, glue_ctas_database, workgroup_managed, path):
+    ctas = wr.athena.create_ctas_table(
+        sql="SELECT 1 AS c",
+        database=glue_database,
+        ctas_database=glue_ctas_database,
+        s3_output=path,
+        wait=True,
+        workgroup=workgroup_managed,
+    )
+    df = wr.athena.get_query_results(query_execution_id=ctas["ctas_query_metadata"].execution_id)
+    assert df["c"].tolist() == [1]
 
 
 def test_read_sql_query_managed_results_chunked(glue_database, workgroup_managed):
@@ -330,36 +380,34 @@ def test_get_s3_output_not_called_for_managed_results():
         manifest_location=None,
         raw_payload={},
     )
-    with patch(
-        "awswrangler.athena._read._get_workgroup_config",
-        return_value=wr.athena._utils._WorkGroupConfig(
-            enforced=False, s3_output=None, encryption=None, kms_key=None, managed_results=True
-        ),
-    ):
-        with patch("awswrangler.athena._read._get_s3_output") as mock_get_s3_output:
-            with patch("awswrangler.athena._read._start_query_execution", return_value="query-1"):
-                with patch("awswrangler.athena._read._get_query_metadata", return_value=query_metadata):
-                    with patch("awswrangler.athena._read._fetch_api_result", return_value=pd.DataFrame()) as mock_fetch:
-                        wr.athena._read._resolve_query_without_cache_regular(
-                            sql="SELECT 1",
-                            database="my_db",
-                            data_source=None,
-                            s3_output=None,
-                            keep_files=True,
-                            chunksize=None,
-                            categories=None,
-                            encryption=None,
-                            workgroup="managed-wg",
-                            kms_key=None,
-                            use_threads=False,
-                            athena_query_wait_polling_delay=0.1,
-                            s3_additional_kwargs=None,
-                            boto3_session=None,
-                            execution_params=None,
-                            result_reuse_configuration=None,
-                            dtype_backend="numpy_nullable",
-                            client_request_token=None,
-                        )
+    wg_config = wr.athena._utils._WorkGroupConfig(
+        enforced=False, s3_output=None, encryption=None, kms_key=None, managed_results=True
+    )
+    with patch("awswrangler.athena._read._get_s3_output") as mock_get_s3_output:
+        with patch("awswrangler.athena._read._start_query_execution", return_value="query-1"):
+            with patch("awswrangler.athena._read._get_query_metadata", return_value=query_metadata):
+                with patch("awswrangler.athena._read._fetch_api_result", return_value=pd.DataFrame()) as mock_fetch:
+                    wr.athena._read._resolve_query_without_cache_regular(
+                        sql="SELECT 1",
+                        wg_config=wg_config,
+                        database="my_db",
+                        data_source=None,
+                        s3_output=None,
+                        keep_files=True,
+                        chunksize=None,
+                        categories=None,
+                        encryption=None,
+                        workgroup="managed-wg",
+                        kms_key=None,
+                        use_threads=False,
+                        athena_query_wait_polling_delay=0.1,
+                        s3_additional_kwargs=None,
+                        boto3_session=None,
+                        execution_params=None,
+                        result_reuse_configuration=None,
+                        dtype_backend="numpy_nullable",
+                        client_request_token=None,
+                    )
     mock_get_s3_output.assert_not_called()
     mock_fetch.assert_called_once()
 
@@ -549,7 +597,9 @@ def test_result_reuse_rejected_with_managed_results():
                 )
 
 
-def test_athena_ctas(path, path2, path3, glue_table, glue_table2, glue_database, glue_ctas_database, kms_key):
+def test_athena_ctas(
+    path, path2, path3, glue_table, glue_table2, glue_database, glue_ctas_database, kms_key, athena_workgroup
+):
     df = get_df_list()
     columns_types, partitions_types = wr.catalog.extract_athena_types(df=df, partition_cols=["par0", "par1"])
     assert len(columns_types) == 17
@@ -581,6 +631,7 @@ def test_athena_ctas(path, path2, path3, glue_table, glue_table2, glue_database,
         kms_key=kms_key,
         s3_output=path2,
         keep_files=False,
+        workgroup=athena_workgroup,
     )
     assert len(df.index) == 3
     ensure_data_types(df=df, has_list=True)
@@ -599,6 +650,7 @@ def test_athena_ctas(path, path2, path3, glue_table, glue_table2, glue_database,
             temp_table_name=glue_table2,
         ),
         s3_output=path3,
+        workgroup=athena_workgroup,
     )
     assert wr.catalog.does_table_exist(database=glue_database, table=glue_table2) is False
     assert len(wr.s3.list_objects(path=path3)) > 2
@@ -620,6 +672,7 @@ def test_athena_ctas(path, path2, path3, glue_table, glue_table2, glue_database,
             temp_table_name=glue_table2,
         ),
         s3_output=path3,
+        workgroup=athena_workgroup,
     )
     assert wr.catalog.does_table_exist(database=glue_database, table=glue_table2) is False
     assert len(wr.s3.list_objects(path=path3)) > 2
@@ -642,6 +695,7 @@ def test_athena_ctas(path, path2, path3, glue_table, glue_table2, glue_database,
             temp_table_name=glue_table2,
         ),
         s3_output=path3,
+        workgroup=athena_workgroup,
     )
     assert wr.catalog.does_table_exist(database=glue_ctas_database, table=glue_table2) is False
     assert len(wr.s3.list_objects(path=path3)) > 2
@@ -652,7 +706,9 @@ def test_athena_ctas(path, path2, path3, glue_table, glue_table2, glue_database,
     assert len(wr.s3.list_objects(path=path3)) == 0
 
 
-def test_athena_read_sql_ctas_bucketing(path, path2, glue_table, glue_table2, glue_database, glue_ctas_database):
+def test_athena_read_sql_ctas_bucketing(
+    path, path2, glue_table, glue_table2, glue_database, glue_ctas_database, athena_workgroup
+):
     df = pd.DataFrame({"c0": [0, 1], "c1": ["foo", "bar"]})
     wr.s3.to_parquet(
         df=df,
@@ -672,6 +728,7 @@ def test_athena_read_sql_ctas_bucketing(path, path2, glue_table, glue_table2, gl
         ),
         s3_output=path2,
         pyarrow_additional_kwargs={"ignore_metadata": True},
+        workgroup=athena_workgroup,
     )
     df_no_ctas = wr.athena.read_sql_query(
         sql=f"SELECT * FROM {glue_table}",
@@ -679,11 +736,14 @@ def test_athena_read_sql_ctas_bucketing(path, path2, glue_table, glue_table2, gl
         database=glue_database,
         s3_output=path2,
         pyarrow_additional_kwargs={"ignore_metadata": True},
+        workgroup=athena_workgroup,
     )
     assert df_ctas.equals(df_no_ctas)
 
 
-def test_athena_create_ctas(path, glue_table, glue_table2, glue_database, glue_ctas_database, kms_key):
+def test_athena_create_ctas(
+    path, glue_table, glue_table2, glue_database, glue_ctas_database, kms_key, athena_workgroup
+):
     boto3_session = boto3.DEFAULT_SESSION
     wr.s3.to_parquet(
         df=get_df_list(),
@@ -704,6 +764,7 @@ def test_athena_create_ctas(path, glue_table, glue_table2, glue_database, glue_c
         encryption="SSE_KMS",
         kms_key=kms_key,
         wait=False,
+        workgroup=athena_workgroup,
     )
     ensure_athena_ctas_table(ctas_query_info=ctas_query_info, boto3_session=boto3_session)
 
@@ -714,6 +775,7 @@ def test_athena_create_ctas(path, glue_table, glue_table2, glue_database, glue_c
         ctas_table=glue_table2,
         schema_only=True,
         wait=True,
+        workgroup=athena_workgroup,
     )
     ensure_athena_ctas_table(ctas_query_info=ctas_query_info, boto3_session=boto3_session)
 
@@ -724,6 +786,7 @@ def test_athena_create_ctas(path, glue_table, glue_table2, glue_database, glue_c
         storage_format="avro",
         write_compression="snappy",
         wait=False,
+        workgroup=athena_workgroup,
     )
     ensure_athena_ctas_table(ctas_query_info=ctas_query_info, boto3_session=boto3_session)
 
@@ -734,11 +797,12 @@ def test_athena_create_ctas(path, glue_table, glue_table2, glue_database, glue_c
         ctas_database=glue_ctas_database,
         partitioning_info=["par0", "par1"],
         wait=True,
+        workgroup=athena_workgroup,
     )
     ensure_athena_ctas_table(ctas_query_info=ctas_query_info, boto3_session=boto3_session)
 
 
-def test_athena_create_ctas_with_named_params(path, glue_table, glue_database, glue_ctas_database):
+def test_athena_create_ctas_with_named_params(path, glue_table, glue_database, glue_ctas_database, athena_workgroup):
     wr.s3.to_parquet(
         df=get_df_list(),
         path=path,
@@ -756,10 +820,11 @@ def test_athena_create_ctas_with_named_params(path, glue_table, glue_database, g
         params={"par1": "b"},
         paramstyle="named",
         wait=True,
+        workgroup=athena_workgroup,
     )
 
 
-def test_athena_create_ctas_with_qmark_params(path, glue_table, glue_database, glue_ctas_database):
+def test_athena_create_ctas_with_qmark_params(path, glue_table, glue_database, glue_ctas_database, athena_workgroup):
     wr.s3.to_parquet(
         df=get_df_list(),
         path=path,
@@ -777,11 +842,12 @@ def test_athena_create_ctas_with_qmark_params(path, glue_table, glue_database, g
         params=["b"],
         paramstyle="qmark",
         wait=True,
+        workgroup=athena_workgroup,
     )
 
 
 def test_athena_create_ctas_with_execution_params_deprecation_warning(
-    path, glue_table, glue_database, glue_ctas_database
+    path, glue_table, glue_database, glue_ctas_database, athena_workgroup
 ):
     wr.s3.to_parquet(
         df=get_df_list(),
@@ -800,10 +866,13 @@ def test_athena_create_ctas_with_execution_params_deprecation_warning(
             ctas_database=glue_ctas_database,
             execution_params=["b"],
             wait=True,
+            workgroup=athena_workgroup,
         )
 
 
-def test_athena_create_ctas_with_params_and_execution_params_error(path, glue_table, glue_database, glue_ctas_database):
+def test_athena_create_ctas_with_params_and_execution_params_error(
+    path, glue_table, glue_database, glue_ctas_database, athena_workgroup
+):
     wr.s3.to_parquet(
         df=get_df_list(),
         path=path,
@@ -823,10 +892,11 @@ def test_athena_create_ctas_with_params_and_execution_params_error(path, glue_ta
             params=["b"],
             paramstyle="qmark",
             wait=True,
+            workgroup=athena_workgroup,
         )
 
 
-def test_athena(path, glue_database, glue_table, kms_key, workgroup0, workgroup1):
+def test_athena(path, glue_database, glue_table, kms_key, workgroup0, workgroup1, athena_workgroup):
     wr.s3.to_parquet(
         df=get_df(),
         path=path,
@@ -861,11 +931,11 @@ def test_athena(path, glue_database, glue_table, kms_key, workgroup0, workgroup1
     assert len(df.index) == 3
     ensure_data_types(df=df)
     ensure_athena_query_metadata(df=df, ctas_approach=False, encrypted=False)
-    wr.athena.repair_table(table=glue_table, database=glue_database)
-    assert len(wr.athena.describe_table(database=glue_database, table=glue_table).index) > 0
+    wr.athena.repair_table(table=glue_table, database=glue_database, workgroup=athena_workgroup)
+    assert len(wr.athena.describe_table(database=glue_database, table=glue_table, workgroup=athena_workgroup).index) > 0
     assert (
         wr.catalog.table(database=glue_database, table=glue_table).to_dict()
-        == wr.athena.describe_table(database=glue_database, table=glue_table).to_dict()
+        == wr.athena.describe_table(database=glue_database, table=glue_table, workgroup=athena_workgroup).to_dict()
     )
     df = wr.athena.read_sql_query(
         sql=f"SELECT * FROM {glue_table} WHERE iint8 = :iint8_value",
@@ -877,7 +947,7 @@ def test_athena(path, glue_database, glue_table, kms_key, workgroup0, workgroup1
     )
     assert len(df.index) == 1
     ensure_athena_query_metadata(df=df, ctas_approach=False, encrypted=False)
-    query = wr.athena.show_create_table(database=glue_database, table=glue_table)
+    query = wr.athena.show_create_table(database=glue_database, table=glue_table, workgroup=athena_workgroup)
     assert (
         query.split("LOCATION")[0] == f"CREATE EXTERNAL TABLE `{glue_table}`"
         f"( `iint8` tinyint,"
@@ -902,7 +972,7 @@ def test_athena(path, glue_database, glue_table, kms_key, workgroup0, workgroup1
     )
 
 
-def test_athena_orc(path, glue_database, glue_table):
+def test_athena_orc(path, glue_database, glue_table, athena_workgroup):
     df = pd.DataFrame({"c0": [1, 2, 3], "c1": ["foo", "bar", "foo"], "par": ["a", "b", "c"]})
     df["c0"] = df["c0"].astype("Int64")
     df["c1"] = df["c1"].astype("string")
@@ -918,10 +988,7 @@ def test_athena_orc(path, glue_database, glue_table):
         partition_cols=["par"],
     )
     df_out = wr.athena.read_sql_table(
-        table=glue_table,
-        database=glue_database,
-        ctas_approach=False,
-        keep_files=False,
+        table=glue_table, database=glue_database, ctas_approach=False, keep_files=False, workgroup=athena_workgroup
     )
     df_out = df_out.sort_values(by="c0", ascending=True).reset_index(drop=True)
 
@@ -1112,30 +1179,34 @@ def test_read_sql_query_parameter_formatting_null(path, glue_database, glue_tabl
 
 
 @pytest.mark.xfail(raises=botocore.exceptions.ClientError, reason="QueryId not found.")
-def test_athena_query_cancelled(glue_database):
+def test_athena_query_cancelled(glue_database, athena_workgroup):
     query_execution_id = wr.athena.start_query_execution(
-        sql="SELECT " + "rand(), " * 10000 + "rand()", database=glue_database
+        sql="SELECT " + "rand(), " * 10000 + "rand()", database=glue_database, workgroup=athena_workgroup
     )
     wr.athena.stop_query_execution(query_execution_id=query_execution_id)
     with pytest.raises(wr.exceptions.QueryCancelled):
         assert wr.athena.wait_query(query_execution_id=query_execution_id)
 
 
-def test_athena_query_failed(glue_database):
-    query_execution_id = wr.athena.start_query_execution(sql="SELECT random(-1)", database=glue_database)
+def test_athena_query_failed(glue_database, athena_workgroup):
+    query_execution_id = wr.athena.start_query_execution(
+        sql="SELECT random(-1)", database=glue_database, workgroup=athena_workgroup
+    )
     with pytest.raises(wr.exceptions.QueryFailed):
         assert wr.athena.wait_query(query_execution_id=query_execution_id)
 
 
-def test_athena_read_list(glue_database):
-    df = wr.athena.read_sql_query(sql="SELECT ARRAY[1, 2, 3] AS col0", database=glue_database, ctas_approach=False)
+def test_athena_read_list(glue_database, athena_workgroup):
+    df = wr.athena.read_sql_query(
+        sql="SELECT ARRAY[1, 2, 3] AS col0", database=glue_database, ctas_approach=False, workgroup=athena_workgroup
+    )
     assert len(df) == 1
     assert len(df.index) == 1
     assert len(df.columns) == 1
     assert df["col0"].iloc[0] == "[1, 2, 3]"
 
 
-def test_athena_read_json(glue_database):
+def test_athena_read_json(glue_database, athena_workgroup):
     sql = """
         WITH dataset AS (
         SELECT
@@ -1145,7 +1216,7 @@ def test_athena_read_json(glue_database):
         )
         SELECT * FROM dataset
     """
-    df = wr.athena.read_sql_query(sql=sql, database=glue_database, ctas_approach=False)
+    df = wr.athena.read_sql_query(sql=sql, database=glue_database, ctas_approach=False, workgroup=athena_workgroup)
     assert len(df) == 1
     assert len(df.index) == 1
     assert len(df.columns) == 3
@@ -1154,7 +1225,7 @@ def test_athena_read_json(glue_database):
     assert df["some_map"].iloc[0] == '{"a":1,"b":2}'
 
 
-def test_athena_read_json_extract(glue_database):
+def test_athena_read_json_extract(glue_database, athena_workgroup):
     sql = """
         WITH dataset AS (
           SELECT '{"name": "Susan Smith",
@@ -1168,7 +1239,7 @@ def test_athena_read_json_extract(glue_database):
           json_extract(myblob, '$.projects') AS projects
         FROM dataset
     """
-    df = wr.athena.read_sql_query(sql=sql, database=glue_database, ctas_approach=False)
+    df = wr.athena.read_sql_query(sql=sql, database=glue_database, ctas_approach=False, workgroup=athena_workgroup)
     assert len(df) == 1
     assert len(df.index) == 1
     assert len(df.columns) == 2
@@ -1210,7 +1281,7 @@ def test_sanitize_names():
     assert wr.catalog.sanitize_table_name("xyz_Cd") == "xyz_cd"
 
 
-def test_athena_ctas_empty(glue_database):
+def test_athena_ctas_empty(glue_database, athena_workgroup):
     sql = """
         WITH dataset AS (
           SELECT 0 AS id
@@ -1219,37 +1290,47 @@ def test_athena_ctas_empty(glue_database):
         FROM dataset
         WHERE id != 0
     """
-    df1 = wr.athena.read_sql_query(sql=sql, database=glue_database)
+    df1 = wr.athena.read_sql_query(sql=sql, database=glue_database, workgroup=athena_workgroup)
     assert df1.empty is True
     ensure_athena_query_metadata(df=df1, ctas_approach=True, encrypted=False)
-    assert len(list(wr.athena.read_sql_query(sql=sql, database=glue_database, chunksize=1))) == 1
+    assert (
+        len(list(wr.athena.read_sql_query(sql=sql, database=glue_database, chunksize=1, workgroup=athena_workgroup)))
+        == 1
+    )
 
 
-def test_athena_struct_simple(path, glue_database):
+def test_athena_struct_simple(path, glue_database, athena_workgroup):
     sql = "SELECT CAST(ROW(1, 'foo') AS ROW(id BIGINT, value VARCHAR)) AS col0"
     # Regular approach
-    df = wr.athena.read_sql_query(sql=sql, database=glue_database, ctas_approach=False)
+    df = wr.athena.read_sql_query(sql=sql, database=glue_database, ctas_approach=False, workgroup=athena_workgroup)
     assert len(df) == 1
     assert len(df.index) == 1
     assert len(df.columns) == 1
     assert df["col0"].iloc[0] == "{id=1, value=foo}"
     # CTAS and UNLOAD
     with pytest.raises(wr.exceptions.InvalidArgumentCombination):
-        wr.athena.read_sql_query(sql=sql, database=glue_database, ctas_approach=True, unload_approach=True)
+        wr.athena.read_sql_query(
+            sql=sql, database=glue_database, ctas_approach=True, unload_approach=True, workgroup=athena_workgroup
+        )
     # CTAS approach
-    df_ctas = wr.athena.read_sql_query(sql=sql, database=glue_database, ctas_approach=True)
+    df_ctas = wr.athena.read_sql_query(sql=sql, database=glue_database, ctas_approach=True, workgroup=athena_workgroup)
     assert len(df_ctas.index) == 1
     assert len(df_ctas.columns) == 1
     assert df_ctas["col0"].iloc[0]["id"] == 1
     assert df_ctas["col0"].iloc[0]["value"] == "foo"
     # UNLOAD approach
     df_unload = wr.athena.read_sql_query(
-        sql=sql, database=glue_database, ctas_approach=False, unload_approach=True, s3_output=path
+        sql=sql,
+        database=glue_database,
+        ctas_approach=False,
+        unload_approach=True,
+        s3_output=path,
+        workgroup=athena_workgroup,
     )
     assert df_unload.equals(df_ctas)
 
 
-def test_athena_struct_nested(path, glue_database):
+def test_athena_struct_nested(path, glue_database, athena_workgroup):
     sql = (
         "SELECT CAST("
         "    ROW(1, ROW(2, ROW(3, '4'))) AS"
@@ -1257,7 +1338,7 @@ def test_athena_struct_nested(path, glue_database):
         ") AS col0"
     )
     # CTAS approach
-    df_ctas = wr.athena.read_sql_query(sql=sql, database=glue_database, ctas_approach=True)
+    df_ctas = wr.athena.read_sql_query(sql=sql, database=glue_database, ctas_approach=True, workgroup=athena_workgroup)
     assert len(df_ctas.index) == 1
     assert len(df_ctas.columns) == 1
     assert df_ctas["col0"].iloc[0]["field0"] == 1
@@ -1266,14 +1347,19 @@ def test_athena_struct_nested(path, glue_database):
     assert df_ctas["col0"].iloc[0]["field1"]["field3"]["field5"] == "4"
     # UNLOAD approach
     df_unload = wr.athena.read_sql_query(
-        sql=sql, database=glue_database, ctas_approach=False, unload_approach=True, s3_output=path
+        sql=sql,
+        database=glue_database,
+        ctas_approach=False,
+        unload_approach=True,
+        s3_output=path,
+        workgroup=athena_workgroup,
     )
     assert df_unload.equals(df_ctas)
 
 
-def test_athena_time_zone(glue_database):
+def test_athena_time_zone(glue_database, athena_workgroup):
     sql = "SELECT current_timestamp AS value, typeof(current_timestamp) AS type"
-    df = wr.athena.read_sql_query(sql=sql, database=glue_database, ctas_approach=False)
+    df = wr.athena.read_sql_query(sql=sql, database=glue_database, ctas_approach=False, workgroup=athena_workgroup)
     assert len(df.index) == 1
     assert len(df.columns) == 2
     assert df["type"][0] == "timestamp(3) with time zone"
@@ -1281,9 +1367,13 @@ def test_athena_time_zone(glue_database):
 
 
 @pytest.mark.parametrize("dtype_backend", ["numpy_nullable", "pyarrow"])
-def test_athena_time_type(glue_database: str, dtype_backend: str) -> None:
+def test_athena_time_type(glue_database: str, dtype_backend: str, athena_workgroup: str) -> None:
     df = wr.athena.read_sql_query(
-        "SELECT time '13:24:11' as col", glue_database, ctas_approach=False, dtype_backend=dtype_backend
+        "SELECT time '13:24:11' as col",
+        glue_database,
+        ctas_approach=False,
+        dtype_backend=dtype_backend,
+        workgroup=athena_workgroup,
     )
     if dtype_backend == "pyarrow":
         assert df["col"].iloc[0] == datetime.time(13, 24, 11)
@@ -1303,7 +1393,7 @@ def test_athena_time_type(glue_database: str, dtype_backend: str) -> None:
         ),
     ],
 )
-def test_category(path: str, glue_table: str, glue_database: str, ctas_approach: bool) -> None:
+def test_category(path: str, glue_table: str, glue_database: str, ctas_approach: bool, athena_workgroup: str) -> None:
     df = get_df_category()
     wr.s3.to_parquet(
         df=df,
@@ -1316,7 +1406,11 @@ def test_category(path: str, glue_table: str, glue_database: str, ctas_approach:
     )
 
     df2 = wr.athena.read_sql_query(
-        f"SELECT * FROM {glue_table}", database=glue_database, categories=list(df.columns), ctas_approach=ctas_approach
+        f"SELECT * FROM {glue_table}",
+        database=glue_database,
+        categories=list(df.columns),
+        ctas_approach=ctas_approach,
+        workgroup=athena_workgroup,
     )
     ensure_data_types_category(df2)
 
@@ -1333,7 +1427,9 @@ def test_category(path: str, glue_table: str, glue_database: str, ctas_approach:
         ),
     ],
 )
-def test_category_chunked(path: str, glue_table: str, glue_database: str, ctas_approach: bool) -> None:
+def test_category_chunked(
+    path: str, glue_table: str, glue_database: str, ctas_approach: bool, athena_workgroup: str
+) -> None:
     df = get_df_category()
     wr.s3.to_parquet(
         df=df,
@@ -1351,6 +1447,7 @@ def test_category_chunked(path: str, glue_table: str, glue_database: str, ctas_a
         categories=list(df.columns),
         ctas_approach=ctas_approach,
         chunksize=1,
+        workgroup=athena_workgroup,
     )
     for df2 in dfs:
         ensure_data_types_category(df2)
@@ -1373,9 +1470,12 @@ def test_athena_encryption(
     workgroup1,
     workgroup2,
     workgroup3,
+    athena_workgroup,
 ):
     kms_key = None if (encryption == "SSE_S3") or (encryption is None) else kms_key
-    if workgroup == 0:
+    if workgroup is None:
+        workgroup = athena_workgroup
+    elif workgroup == 0:
         workgroup = workgroup0
     elif workgroup == 1:
         workgroup = workgroup1
@@ -1410,7 +1510,7 @@ def test_athena_encryption(
     assert df2.shape == (2, 2)
 
 
-def test_athena_nested(path, glue_database, glue_table):
+def test_athena_nested(path, glue_database, glue_table, athena_workgroup):
     df = pd.DataFrame(
         {
             "c0": [[1, 2, 3], [4, 5, 6]],
@@ -1431,12 +1531,14 @@ def test_athena_nested(path, glue_database, glue_table):
         database=glue_database,
         table=glue_table,
     )
-    df2 = wr.athena.read_sql_query(sql=f"SELECT c0, c1, c2, c4 FROM {glue_table}", database=glue_database)
+    df2 = wr.athena.read_sql_query(
+        sql=f"SELECT c0, c1, c2, c4 FROM {glue_table}", database=glue_database, workgroup=athena_workgroup
+    )
     assert len(df2.index) == 2
     assert len(df2.columns) == 4
 
 
-def test_athena_get_query_column_types(path, glue_database, glue_table):
+def test_athena_get_query_column_types(path, glue_database, glue_table, athena_workgroup):
     df = get_df()
     wr.s3.to_parquet(
         df=df,
@@ -1448,18 +1550,20 @@ def test_athena_get_query_column_types(path, glue_database, glue_table):
         database=glue_database,
         table=glue_table,
     )
-    query_execution_id = wr.athena.start_query_execution(sql=f"SELECT * FROM {glue_table}", database=glue_database)
+    query_execution_id = wr.athena.start_query_execution(
+        sql=f"SELECT * FROM {glue_table}", database=glue_database, workgroup=athena_workgroup
+    )
     wr.athena.wait_query(query_execution_id=query_execution_id)
     column_types = wr.athena.get_query_columns_types(query_execution_id=query_execution_id)
     assert len(column_types) == len(df.columns)
     assert set(column_types.keys()) == set(df.columns)
 
 
-def test_athena_undefined_column(glue_database):
+def test_athena_undefined_column(glue_database, athena_workgroup):
     with pytest.raises(wr.exceptions.InvalidArgumentValue):
-        wr.athena.read_sql_query("SELECT 1", glue_database)
+        wr.athena.read_sql_query("SELECT 1", glue_database, workgroup=athena_workgroup)
     with pytest.raises(wr.exceptions.InvalidArgumentValue):
-        wr.athena.read_sql_query("SELECT NULL AS my_null", glue_database)
+        wr.athena.read_sql_query("SELECT NULL AS my_null", glue_database, workgroup=athena_workgroup)
 
 
 def test_glue_database():
@@ -1493,21 +1597,23 @@ def test_glue_database():
     assert test_database_description == ""
 
 
-def test_read_sql_query_wo_results(path, glue_database, glue_table):
+def test_read_sql_query_wo_results(path, glue_database, glue_table, athena_workgroup):
     wr.catalog.create_parquet_table(database=glue_database, table=glue_table, path=path, columns_types={"c0": "int"})
     sql = f"ALTER TABLE {glue_database}.{glue_table} SET LOCATION '{path}dir/'"
-    df = wr.athena.read_sql_query(sql, database=glue_database, ctas_approach=False)
+    df = wr.athena.read_sql_query(sql, database=glue_database, ctas_approach=False, workgroup=athena_workgroup)
     assert df.empty
     ensure_athena_query_metadata(df=df, ctas_approach=False, encrypted=False)
 
 
 @pytest.mark.parametrize("ctas_approach", [False, True])
-def test_read_sql_query_wo_results_chunked(path, glue_database, glue_table, ctas_approach):
+def test_read_sql_query_wo_results_chunked(path, glue_database, glue_table, ctas_approach, athena_workgroup):
     wr.catalog.create_parquet_table(database=glue_database, table=glue_table, path=path, columns_types={"c0": "int"})
     sql = f"SELECT * FROM {glue_database}.{glue_table}"
 
     counter = 0
-    for df in wr.athena.read_sql_query(sql, database=glue_database, ctas_approach=ctas_approach, chunksize=100):
+    for df in wr.athena.read_sql_query(
+        sql, database=glue_database, ctas_approach=ctas_approach, chunksize=100, workgroup=athena_workgroup
+    ):
         assert df.empty
         counter += 1
 
@@ -1515,24 +1621,24 @@ def test_read_sql_query_wo_results_chunked(path, glue_database, glue_table, ctas
 
 
 @pytest.mark.xfail(raises=botocore.exceptions.ClientError)
-def test_read_sql_query_wo_results_ctas(path, glue_database, glue_table):
+def test_read_sql_query_wo_results_ctas(path, glue_database, glue_table, athena_workgroup):
     wr.catalog.create_parquet_table(database=glue_database, table=glue_table, path=path, columns_types={"c0": "int"})
     sql = f"ALTER TABLE {glue_database}.{glue_table} SET LOCATION '{path}dir/'"
     with pytest.raises(wr.exceptions.InvalidCtasApproachQuery):
-        wr.athena.read_sql_query(sql, database=glue_database, ctas_approach=True)
+        wr.athena.read_sql_query(sql, database=glue_database, ctas_approach=True, workgroup=athena_workgroup)
 
 
-def test_read_sql_query_duplicated_col_name(glue_database):
+def test_read_sql_query_duplicated_col_name(glue_database, athena_workgroup):
     sql = "SELECT 1 AS foo, 2 AS foo"
-    df = wr.athena.read_sql_query(sql, database=glue_database, ctas_approach=False)
+    df = wr.athena.read_sql_query(sql, database=glue_database, ctas_approach=False, workgroup=athena_workgroup)
     assert df.shape == (1, 2)
     assert df.columns.to_list() == ["foo", "foo.1"]
 
 
-def test_read_sql_query_duplicated_col_name_ctas(glue_database):
+def test_read_sql_query_duplicated_col_name_ctas(glue_database, athena_workgroup):
     sql = "SELECT 1 AS foo, 2 AS foo"
     with pytest.raises(wr.exceptions.InvalidCtasApproachQuery):
-        wr.athena.read_sql_query(sql, database=glue_database, ctas_approach=True)
+        wr.athena.read_sql_query(sql, database=glue_database, ctas_approach=True, workgroup=athena_workgroup)
 
 
 def test_parse_describe_table():
@@ -1542,16 +1648,21 @@ def test_parse_describe_table():
     assert parsed_df["Column Name"].to_list() == ["iint8", "iint16", "iint32", "par0", "par1"]
 
 
-def test_describe_table(path, glue_database, glue_table):
+def test_describe_table(path, glue_database, glue_table, athena_workgroup):
     wr.catalog.create_parquet_table(database=glue_database, table=glue_table, path=path, columns_types={"c0": "int"})
-    assert wr.athena.describe_table(database=glue_database, table=glue_table).shape == (1, 4)
+    assert wr.athena.describe_table(database=glue_database, table=glue_table, workgroup=athena_workgroup).shape == (
+        1,
+        4,
+    )
 
 
 @pytest.mark.parametrize("data_source", [None, "AwsDataCatalog"])
 @pytest.mark.parametrize("ctas_approach", [False, True])
-def test_athena_nan_inf(glue_database, ctas_approach, data_source):
+def test_athena_nan_inf(glue_database, ctas_approach, data_source, athena_workgroup):
     sql = "SELECT nan() AS nan, infinity() as inf, -infinity() as inf_n, 1.2 as regular"
-    df = wr.athena.read_sql_query(sql, glue_database, ctas_approach, data_source=data_source)
+    df = wr.athena.read_sql_query(
+        sql, glue_database, ctas_approach, data_source=data_source, workgroup=athena_workgroup
+    )
     assert df.shape == (1, 4)
     assert df.dtypes.to_list() == ["float64", "float64", "float64", "float64"]
     assert np.isnan(df.nan.iloc[0])
@@ -1560,15 +1671,17 @@ def test_athena_nan_inf(glue_database, ctas_approach, data_source):
     assert df.regular.iloc[0] == 1.2
 
 
-def test_athena_ctas_data_source(glue_database):
+def test_athena_ctas_data_source(glue_database, athena_workgroup):
     sql = "SELECT nan() AS nan, infinity() as inf, -infinity() as inf_n, 1.2 as regular"
     with pytest.raises(wr.exceptions.InvalidArgumentCombination):
-        wr.athena.read_sql_query(sql, glue_database, True, data_source="foo")
+        wr.athena.read_sql_query(sql, glue_database, True, data_source="foo", workgroup=athena_workgroup)
 
 
-def test_chunked_ctas_false(glue_database):
+def test_chunked_ctas_false(glue_database, athena_workgroup):
     sql = "SELECT 1 AS foo, 2 AS boo"
-    df_iter = wr.athena.read_sql_query(sql, database=glue_database, ctas_approach=False, chunksize=True)
+    df_iter = wr.athena.read_sql_query(
+        sql, database=glue_database, ctas_approach=False, chunksize=True, workgroup=athena_workgroup
+    )
     assert len(list(df_iter)) == 1
 
 
@@ -1607,7 +1720,7 @@ def test_bucketing_catalog_parquet_table(path, glue_database, glue_table):
         "string",
     ],
 )
-def test_bucketing_parquet_dataset(path, glue_database, glue_table, bucketing_data, dtype):
+def test_bucketing_parquet_dataset(path, glue_database, glue_table, bucketing_data, dtype, athena_workgroup):
     # Skip invalid combinations of data and data types
     if type(bucketing_data[0]) == int and "int" not in dtype.lower():  # noqa: E721
         pytest.skip()
@@ -1652,7 +1765,9 @@ def test_bucketing_parquet_dataset(path, glue_database, glue_table, bucketing_da
 
     loaded_dfs = [
         wr.s3.read_parquet(path=path),
-        wr.athena.read_sql_table(table=glue_table, database=glue_database, ctas_approach=False),
+        wr.athena.read_sql_table(
+            table=glue_table, database=glue_database, ctas_approach=False, workgroup=athena_workgroup
+        ),
     ]
 
     for loaded_df in loaded_dfs:
@@ -1695,7 +1810,7 @@ def test_bucketing_catalog_csv_table(path, glue_database, glue_table):
         "string",
     ],
 )
-def test_bucketing_csv_dataset(path, glue_database, glue_table, bucketing_data, dtype):
+def test_bucketing_csv_dataset(path, glue_database, glue_table, bucketing_data, dtype, athena_workgroup):
     # Skip invalid combinations of data and data types
     if type(bucketing_data[0]) == int and "int" not in dtype.lower():  # noqa: E721
         pytest.skip()
@@ -1733,7 +1848,9 @@ def test_bucketing_csv_dataset(path, glue_database, glue_table, bucketing_data, 
 
     loaded_dfs = [
         wr.s3.read_csv(path=path, header=None, names=["c0", "c1"]),
-        wr.athena.read_sql_table(table=glue_table, database=glue_database, ctas_approach=False),
+        wr.athena.read_sql_table(
+            table=glue_table, database=glue_database, ctas_approach=False, workgroup=athena_workgroup
+        ),
     ]
 
     for loaded_df in loaded_dfs:
@@ -1742,7 +1859,9 @@ def test_bucketing_csv_dataset(path, glue_database, glue_table, bucketing_data, 
 
 
 @pytest.mark.parametrize("bucketing_data", [[0, 1, 2, 3], [False, True, False, True], ["b", "c", "d", "e"]])
-def test_combined_bucketing_partitioning_parquet_dataset(path, glue_database, glue_table, bucketing_data):
+def test_combined_bucketing_partitioning_parquet_dataset(
+    path, glue_database, glue_table, bucketing_data, athena_workgroup
+):
     nb_of_buckets = 2
     df = pd.DataFrame(
         {"c0": bucketing_data, "c1": ["foo", "bar", "baz", "boo"], "par_col": ["par1", "par1", "par2", "par2"]}
@@ -1800,7 +1919,9 @@ def test_combined_bucketing_partitioning_parquet_dataset(path, glue_database, gl
 
     loaded_dfs = [
         wr.s3.read_parquet(path=path),
-        wr.athena.read_sql_table(table=glue_table, database=glue_database, ctas_approach=False),
+        wr.athena.read_sql_table(
+            table=glue_table, database=glue_database, ctas_approach=False, workgroup=athena_workgroup
+        ),
     ]
 
     for loaded_df in loaded_dfs:
@@ -1809,7 +1930,7 @@ def test_combined_bucketing_partitioning_parquet_dataset(path, glue_database, gl
 
 
 @pytest.mark.parametrize("bucketing_data", [[0, 1, 2, 3], [False, True, False, True], ["b", "c", "d", "e"]])
-def test_combined_bucketing_partitioning_csv_dataset(path, glue_database, glue_table, bucketing_data):
+def test_combined_bucketing_partitioning_csv_dataset(path, glue_database, glue_table, bucketing_data, athena_workgroup):
     nb_of_buckets = 2
     df = pd.DataFrame(
         {"c0": bucketing_data, "c1": ["foo", "bar", "baz", "boo"], "par_col": ["par1", "par1", "par2", "par2"]}
@@ -1860,7 +1981,9 @@ def test_combined_bucketing_partitioning_csv_dataset(path, glue_database, glue_t
 
     loaded_dfs = [
         wr.s3.read_csv(path=path, header=None, names=["c0", "c1"]),
-        wr.athena.read_sql_table(table=glue_table, database=glue_database, ctas_approach=False),
+        wr.athena.read_sql_table(
+            table=glue_table, database=glue_database, ctas_approach=False, workgroup=athena_workgroup
+        ),
     ]
 
     for loaded_df in loaded_dfs:
@@ -1899,7 +2022,7 @@ def test_multiple_bucketing_columns_parquet_dataset(path, glue_database, glue_ta
 
 
 @pytest.mark.parametrize("dtype", ["int", "str", "bool"])
-def test_bucketing_csv_saving(path, glue_database, glue_table, dtype):
+def test_bucketing_csv_saving(path, glue_database, glue_table, dtype, athena_workgroup):
     nb_of_rows = 1_000
     if dtype == "int":
         nb_of_buckets = 10
@@ -1931,7 +2054,9 @@ def test_bucketing_csv_saving(path, glue_database, glue_table, dtype):
         mode="overwrite",
         index=False,
     )
-    df2 = wr.athena.read_sql_query(query, database=glue_database, params=query_params, ctas_approach=False)
+    df2 = wr.athena.read_sql_query(
+        query, database=glue_database, params=query_params, ctas_approach=False, workgroup=athena_workgroup
+    )
     scanned_regular = df2.query_metadata["Statistics"]["DataScannedInBytes"]
 
     # Bucketed
@@ -1945,14 +2070,16 @@ def test_bucketing_csv_saving(path, glue_database, glue_table, dtype):
         bucketing_info=(["c0"], nb_of_buckets),
         index=False,
     )
-    df3 = wr.athena.read_sql_query(query, database=glue_database, params=query_params, ctas_approach=False)
+    df3 = wr.athena.read_sql_query(
+        query, database=glue_database, params=query_params, ctas_approach=False, workgroup=athena_workgroup
+    )
     scanned_bucketed = df3.query_metadata["Statistics"]["DataScannedInBytes"]
 
     assert df2.equals(df3)
     assert scanned_regular >= scanned_bucketed * saving_factor
 
 
-def test_bucketing_combined_csv_saving(path, glue_database, glue_table):
+def test_bucketing_combined_csv_saving(path, glue_database, glue_table, athena_workgroup):
     nb_of_rows = 1_000
     nb_of_buckets = 10
     df = pd.DataFrame(
@@ -1974,7 +2101,7 @@ def test_bucketing_combined_csv_saving(path, glue_database, glue_table):
         mode="overwrite",
         index=False,
     )
-    df2 = wr.athena.read_sql_query(query, database=glue_database, ctas_approach=False)
+    df2 = wr.athena.read_sql_query(query, database=glue_database, ctas_approach=False, workgroup=athena_workgroup)
     scanned_regular = df2.query_metadata["Statistics"]["DataScannedInBytes"]
 
     # Bucketed
@@ -1988,14 +2115,14 @@ def test_bucketing_combined_csv_saving(path, glue_database, glue_table):
         bucketing_info=(["c0", "c1", "c2"], nb_of_buckets),
         index=False,
     )
-    df3 = wr.athena.read_sql_query(query, database=glue_database, ctas_approach=False)
+    df3 = wr.athena.read_sql_query(query, database=glue_database, ctas_approach=False, workgroup=athena_workgroup)
     scanned_bucketed = df3.query_metadata["Statistics"]["DataScannedInBytes"]
 
     assert df2.equals(df3)
     assert scanned_regular >= scanned_bucketed * nb_of_buckets
 
 
-def test_start_query_execution_wait(path, glue_database, glue_table):
+def test_start_query_execution_wait(path, glue_database, glue_table, athena_workgroup):
     wr.s3.to_parquet(
         df=get_df(),
         path=path,
@@ -2009,9 +2136,11 @@ def test_start_query_execution_wait(path, glue_database, glue_table):
     )
 
     sql = f"SELECT * FROM {glue_table}"
-    query_id = wr.athena.start_query_execution(sql=sql, database=glue_database, wait=False)
+    query_id = wr.athena.start_query_execution(sql=sql, database=glue_database, wait=False, workgroup=athena_workgroup)
 
-    query_execution_result = wr.athena.start_query_execution(sql=sql, database=glue_database, wait=True)
+    query_execution_result = wr.athena.start_query_execution(
+        sql=sql, database=glue_database, wait=True, workgroup=athena_workgroup
+    )
 
     assert isinstance(query_id, str)
     assert isinstance(query_execution_result, dict)
@@ -2020,7 +2149,7 @@ def test_start_query_execution_wait(path, glue_database, glue_table):
     assert query_execution_result["QueryExecutionContext"]["Database"] == glue_database
 
 
-def test_get_query_results(path, glue_table, glue_database):
+def test_get_query_results(path, glue_table, glue_database, athena_workgroup):
     sql = (
         "SELECT CAST("
         "    ROW(1, ROW(2, ROW(3, '4'))) AS"
@@ -2029,14 +2158,19 @@ def test_get_query_results(path, glue_table, glue_database):
     )
 
     df_ctas: pd.DataFrame = wr.athena.read_sql_query(
-        sql=sql, database=glue_database, ctas_approach=True, unload_approach=False
+        sql=sql, database=glue_database, ctas_approach=True, unload_approach=False, workgroup=athena_workgroup
     )
     query_id_ctas = df_ctas.query_metadata["QueryExecutionId"]
     df_get_query_results_ctas = wr.athena.get_query_results(query_execution_id=query_id_ctas)
     pandas_equals(df_get_query_results_ctas, df_ctas)
 
     df_unload: pd.DataFrame = wr.athena.read_sql_query(
-        sql=sql, database=glue_database, ctas_approach=False, unload_approach=True, s3_output=path
+        sql=sql,
+        database=glue_database,
+        ctas_approach=False,
+        unload_approach=True,
+        s3_output=path,
+        workgroup=athena_workgroup,
     )
     query_id_unload = df_unload.query_metadata["QueryExecutionId"]
     df_get_query_results_df_unload = wr.athena.get_query_results(query_execution_id=query_id_unload)
@@ -2058,14 +2192,14 @@ def test_get_query_results(path, glue_table, glue_database):
     reg_sql = f"SELECT * FROM {glue_table}"
 
     df_regular: pd.DataFrame = wr.athena.read_sql_query(
-        sql=reg_sql, database=glue_database, ctas_approach=False, unload_approach=False
+        sql=reg_sql, database=glue_database, ctas_approach=False, unload_approach=False, workgroup=athena_workgroup
     )
     query_id_regular = df_regular.query_metadata["QueryExecutionId"]
     df_get_query_results_df_regular = wr.athena.get_query_results(query_execution_id=query_id_regular)
     assert pandas_equals(df_get_query_results_df_regular, df_regular)
 
 
-def test_athena_generate_create_query(path, glue_database, glue_table):
+def test_athena_generate_create_query(path, glue_database, glue_table, athena_workgroup):
     wr.catalog.delete_table_if_exists(database=glue_database, table=glue_table)
     wr.catalog.create_parquet_table(database=glue_database, table=glue_table, path=path, columns_types={"c0": "int"})
     query: str = wr.athena.generate_create_query(database=glue_database, table=glue_table)
@@ -2132,7 +2266,7 @@ def test_athena_generate_create_query(path, glue_database, glue_table):
             ),
         ]
     )
-    wr.athena.start_query_execution(sql=create_view, database=glue_database, wait=True)
+    wr.athena.start_query_execution(sql=create_view, database=glue_database, wait=True, workgroup=athena_workgroup)
     query: str = wr.athena.generate_create_query(database=glue_database, table=glue_table)
     assert query == create_view
 
@@ -2169,7 +2303,7 @@ def test_list_query_executions_max_results(workgroup0: str, max_results: int):
 
 
 @pytest.mark.parametrize("compression", [None, "snappy", "gzip"])
-def test_read_sql_query_ctas_write_compression(path, glue_database, glue_table, compression):
+def test_read_sql_query_ctas_write_compression(path, glue_database, glue_table, compression, athena_workgroup):
     wr.s3.to_parquet(
         df=get_df(),
         path=path,
@@ -2183,7 +2317,7 @@ def test_read_sql_query_ctas_write_compression(path, glue_database, glue_table, 
     )
 
     with patch(
-        "awswrangler.athena._read.create_ctas_table", wraps=wr.athena.create_ctas_table
+        "awswrangler.athena._read._create_ctas_table", wraps=wr.athena._utils._create_ctas_table
     ) as mock_create_ctas_table:
         wr.athena.read_sql_query(
             sql=f"SELECT * FROM {glue_table}",
@@ -2192,6 +2326,7 @@ def test_read_sql_query_ctas_write_compression(path, glue_database, glue_table, 
             ctas_parameters={
                 "compression": compression,
             },
+            workgroup=athena_workgroup,
         )
 
         mock_create_ctas_table.assert_called_once()
@@ -2200,7 +2335,7 @@ def test_read_sql_query_ctas_write_compression(path, glue_database, glue_table, 
             assert mock_create_ctas_table.call_args[1]["write_compression"] == compression
 
 
-def test_athena_date_recovery(path, glue_database, glue_table):
+def test_athena_date_recovery(path, glue_database, glue_table, athena_workgroup):
     df = pd.DataFrame(
         {
             # Valid datetime64 values
@@ -2220,9 +2355,7 @@ def test_athena_date_recovery(path, glue_database, glue_table):
         table=glue_table,
     )
     df2 = wr.athena.read_sql_query(
-        sql=f"SELECT * FROM {glue_table}",
-        database=glue_database,
-        ctas_approach=False,
+        sql=f"SELECT * FROM {glue_table}", database=glue_database, ctas_approach=False, workgroup=athena_workgroup
     )
     # Round-trip dtype/resolution may differ (e.g. datetime64[ns] vs [us]) depending on pandas version.
     assert_pandas_equals(df, df2, check_dtype=False, check_datetimelike_compat=True)

@@ -531,7 +531,43 @@ def validate_workgroup_key(workgroup):
     return True
 
 
+_CONFIGURATION_UPDATE_KEYS = {
+    "ResultConfiguration": "ResultConfigurationUpdates",
+    "ManagedQueryResultsConfiguration": "ManagedQueryResultsConfigurationUpdates",
+}
+
+
+def _workgroup_config_matches(actual: dict[str, Any], expected: dict[str, Any]) -> bool:
+    for key, expected_value in expected.items():
+        actual_value = actual.get(key)
+        if isinstance(expected_value, dict):
+            actual_value = {k: (actual_value or {}).get(k) for k in expected_value}
+        if actual_value != expected_value:
+            return False
+    return True
+
+
+def _update_workgroup(client: Any, wkg_name: str, config: dict[str, Any], max_attempts: int = 5) -> None:
+    """Update the workgroup, tolerating concurrent updates of the same workgroup by other pytest-xdist workers."""
+    for attempt in range(1, max_attempts + 1):
+        try:
+            client.update_work_group(
+                WorkGroup=wkg_name,
+                ConfigurationUpdates={_CONFIGURATION_UPDATE_KEYS.get(k, k): v for k, v in config.items()},
+            )
+            return
+        except client.exceptions.InvalidRequestException as ex:
+            updated_concurrently = "concurrent" in str(ex)
+            if not updated_concurrently or attempt == max_attempts:
+                raise
+        time.sleep(attempt + random.random())
+        current_config = client.get_work_group(WorkGroup=wkg_name)["WorkGroup"]["Configuration"]
+        if _workgroup_config_matches(current_config, config):
+            return
+
+
 def create_workgroup(wkg_name, config):
+    """Create the workgroup, or bring an existing one in line with ``config``."""
     client = boto3.client("athena")
     wkgs = list_workgroups()
     wkgs = [x["Name"] for x in wkgs["WorkGroups"]]
@@ -543,12 +579,19 @@ def create_workgroup(wkg_name, config):
         if validate_workgroup_key(workgroup=wkg) is False:
             client.delete_work_group(WorkGroup=wkg_name, RecursiveDeleteOption=True)
             deleted = True
+        elif not _workgroup_config_matches(wkg["Configuration"], config):
+            _update_workgroup(client, wkg_name, config)
     if wkg_name not in wkgs or deleted is True:
-        client.create_work_group(
-            Name=wkg_name,
-            Configuration=config,
-            Description=f"AWS SDK for pandas Test - {wkg_name}",
-        )
+        try:
+            client.create_work_group(
+                Name=wkg_name,
+                Configuration=config,
+                Description=f"AWS SDK for pandas Test - {wkg_name}",
+            )
+        except client.exceptions.InvalidRequestException as ex:
+            created_by_another_worker = "already" in str(ex)
+            if not created_by_another_worker:
+                raise
     return wkg_name
 
 

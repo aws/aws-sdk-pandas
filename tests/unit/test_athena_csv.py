@@ -17,7 +17,7 @@ pytestmark = pytest.mark.distributed
 
 @pytest.mark.parametrize("use_threads", [True, False])
 @pytest.mark.parametrize("concurrent_partitioning", [True, False])
-def test_to_csv_modes(glue_database, glue_table, path, use_threads, concurrent_partitioning):
+def test_to_csv_modes(glue_database, glue_table, path, use_threads, concurrent_partitioning, athena_workgroup):
     # Round 1 - Warm up
     df = pd.DataFrame({"c0": [0, 1]}, dtype="Int64")
     wr.s3.to_csv(
@@ -36,7 +36,7 @@ def test_to_csv_modes(glue_database, glue_table, path, use_threads, concurrent_p
         concurrent_partitioning=concurrent_partitioning,
         index=False,
     )
-    df2 = wr.athena.read_sql_table(glue_table, glue_database, use_threads=use_threads)
+    df2 = wr.athena.read_sql_table(glue_table, glue_database, use_threads=use_threads, workgroup=athena_workgroup)
     assert df.shape == df2.shape
     assert df.c0.sum() == df2.c0.sum()
     parameters = wr.catalog.get_table_parameters(glue_database, glue_table)
@@ -65,7 +65,7 @@ def test_to_csv_modes(glue_database, glue_table, path, use_threads, concurrent_p
         concurrent_partitioning=concurrent_partitioning,
         index=False,
     )
-    df2 = wr.athena.read_sql_table(glue_table, glue_database, use_threads=use_threads)
+    df2 = wr.athena.read_sql_table(glue_table, glue_database, use_threads=use_threads, workgroup=athena_workgroup)
     assert df.shape == df2.shape
     assert df.c1.sum() == df2.c1.sum()
     parameters = wr.catalog.get_table_parameters(glue_database, glue_table)
@@ -95,7 +95,7 @@ def test_to_csv_modes(glue_database, glue_table, path, use_threads, concurrent_p
         concurrent_partitioning=concurrent_partitioning,
         index=False,
     )
-    df2 = wr.athena.read_sql_table(glue_table, glue_database, use_threads=use_threads)
+    df2 = wr.athena.read_sql_table(glue_table, glue_database, use_threads=use_threads, workgroup=athena_workgroup)
     assert len(df.columns) == len(df2.columns)
     assert len(df.index) * 2 == len(df2.index)
     assert df.c1.sum() + 3 == df2.c1.sum()
@@ -126,7 +126,7 @@ def test_to_csv_modes(glue_database, glue_table, path, use_threads, concurrent_p
         concurrent_partitioning=concurrent_partitioning,
         index=False,
     )
-    df2 = wr.athena.read_sql_table(glue_table, glue_database, use_threads=use_threads)
+    df2 = wr.athena.read_sql_table(glue_table, glue_database, use_threads=use_threads, workgroup=athena_workgroup)
     assert df.shape == df2.shape
     assert df.c1.sum() == df2.c1.sum()
     parameters = wr.catalog.get_table_parameters(glue_database, glue_table)
@@ -158,7 +158,7 @@ def test_to_csv_modes(glue_database, glue_table, path, use_threads, concurrent_p
         use_threads=use_threads,
         index=False,
     )
-    df2 = wr.athena.read_sql_table(glue_table, glue_database, use_threads=use_threads)
+    df2 = wr.athena.read_sql_table(glue_table, glue_database, use_threads=use_threads, workgroup=athena_workgroup)
     assert len(df2.columns) == 2
     assert len(df2.index) == 3
     assert df2.c1.sum() == 3
@@ -174,7 +174,7 @@ def test_to_csv_modes(glue_database, glue_table, path, use_threads, concurrent_p
 
 
 @pytest.mark.parametrize("use_threads", [True, False])
-def test_csv_overwrite_several_partitions(path, glue_database, glue_table, use_threads):
+def test_csv_overwrite_several_partitions(path, glue_database, glue_table, use_threads, athena_workgroup):
     df0 = pd.DataFrame({"id": list(range(27)), "par": list(range(27))})
     df1 = pd.DataFrame({"id": list(range(26)), "par": list(range(26))})
     for df in (df0, df1):
@@ -190,7 +190,7 @@ def test_csv_overwrite_several_partitions(path, glue_database, glue_table, use_t
             table=glue_table,
             concurrent_partitioning=True,
         )
-        df2 = wr.athena.read_sql_table(glue_table, glue_database, use_threads=use_threads)
+        df2 = wr.athena.read_sql_table(glue_table, glue_database, use_threads=use_threads, workgroup=athena_workgroup)
         assert df2.shape == df.shape
         assert df2["id"].sum() == df["id"].sum()
         assert df2["par"].sum() == df["par"].sum()
@@ -262,7 +262,7 @@ def test_csv_dataset(path, glue_database):
 
 @pytest.mark.parametrize("use_threads", [True, False])
 @pytest.mark.parametrize("concurrent_partitioning", [True, False])
-def test_csv_catalog(path, glue_table, glue_database, use_threads, concurrent_partitioning):
+def test_csv_catalog(path, glue_table, glue_database, use_threads, concurrent_partitioning, athena_workgroup):
     df = get_df_csv()
     wr.s3.to_csv(
         df=df,
@@ -279,7 +279,7 @@ def test_csv_catalog(path, glue_table, glue_database, use_threads, concurrent_pa
         database=glue_database,
         concurrent_partitioning=concurrent_partitioning,
     )
-    df2 = wr.athena.read_sql_table(glue_table, glue_database)
+    df2 = wr.athena.read_sql_table(glue_table, glue_database, workgroup=athena_workgroup)
     assert len(df2.index) == 3
     assert len(df2.columns) == 11
     assert df2["id"].sum() == 6
@@ -288,7 +288,7 @@ def test_csv_catalog(path, glue_table, glue_database, use_threads, concurrent_pa
 
 @pytest.mark.parametrize("use_threads", [True, False])
 @pytest.mark.parametrize("concurrent_partitioning", [True, False])
-def test_csv_catalog_columns(path, glue_database, glue_table, use_threads, concurrent_partitioning):
+def test_csv_catalog_columns(path, glue_database, glue_table, use_threads, concurrent_partitioning, athena_workgroup):
     wr.s3.to_csv(
         df=get_df_csv(),
         path=path,
@@ -305,7 +305,7 @@ def test_csv_catalog_columns(path, glue_database, glue_table, use_threads, concu
         database=glue_database,
         concurrent_partitioning=concurrent_partitioning,
     )
-    df2 = wr.athena.read_sql_table(glue_table, glue_database, use_threads=use_threads)
+    df2 = wr.athena.read_sql_table(glue_table, glue_database, use_threads=use_threads, workgroup=athena_workgroup)
     assert len(df2.index) == 3
     assert len(df2.columns) == 5
     assert df2["id"].sum() == 6
@@ -326,14 +326,14 @@ def test_csv_catalog_columns(path, glue_database, glue_table, use_threads, concu
         database=glue_database,
         concurrent_partitioning=concurrent_partitioning,
     )
-    df2 = wr.athena.read_sql_table(glue_table, glue_database, use_threads=use_threads)
+    df2 = wr.athena.read_sql_table(glue_table, glue_database, use_threads=use_threads, workgroup=athena_workgroup)
     assert len(df2.index) == 3
     assert len(df2.columns) == 5
     assert df2["id"].sum() == 9
     ensure_data_types_csv(df2)
 
 
-def test_athena_csv_types(path, glue_database, glue_table):
+def test_athena_csv_types(path, glue_database, glue_table, athena_workgroup):
     df = get_df_csv()
     wr.s3.to_csv(
         df=df,
@@ -363,9 +363,9 @@ def test_athena_csv_types(path, glue_database, glue_table):
         wr.catalog.create_csv_table(
             database=glue_database, table=glue_table, path=path, columns_types=columns_types, mode="append"
         )
-    wr.athena.repair_table(glue_table, glue_database)
+    wr.athena.repair_table(glue_table, glue_database, workgroup=athena_workgroup)
     assert len(wr.catalog.get_csv_partitions(glue_database, glue_table)) == 3
-    df2 = wr.athena.read_sql_table(glue_table, glue_database)
+    df2 = wr.athena.read_sql_table(glue_table, glue_database, workgroup=athena_workgroup)
     assert len(df2.index) == 3
     assert len(df2.columns) == 10
     assert df2["id"].sum() == 6
@@ -375,7 +375,7 @@ def test_athena_csv_types(path, glue_database, glue_table):
 @pytest.mark.parametrize("use_threads", [True, False])
 @pytest.mark.parametrize("ctas_approach", [True, False])
 @pytest.mark.parametrize("line_count", [1, 2])
-def test_skip_header(path, glue_database, glue_table, use_threads, ctas_approach, line_count):
+def test_skip_header(path, glue_database, glue_table, use_threads, ctas_approach, line_count, athena_workgroup):
     df = pd.DataFrame({"c0": [1, 2], "c1": [3.3, 4.4], "c2": ["foo", "boo"]})
     df["c0"] = df["c0"].astype("Int64")
     df["c2"] = df["c2"].astype("string")
@@ -387,7 +387,9 @@ def test_skip_header(path, glue_database, glue_table, use_threads, ctas_approach
         columns_types={"c0": "bigint", "c1": "double", "c2": "string"},
         skip_header_line_count=line_count,
     )
-    df2 = wr.athena.read_sql_table(glue_table, glue_database, use_threads=use_threads, ctas_approach=ctas_approach)
+    df2 = wr.athena.read_sql_table(
+        glue_table, glue_database, use_threads=use_threads, ctas_approach=ctas_approach, workgroup=athena_workgroup
+    )
     assert df.iloc[line_count - 1 :].reset_index(drop=True).equals(df2.reset_index(drop=True))
 
 
@@ -447,7 +449,9 @@ def test_failing_catalog(path, glue_table, use_threads):
 @pytest.mark.parametrize("use_threads", [True, False])
 @pytest.mark.parametrize("concurrent_partitioning", [True, False])
 @pytest.mark.parametrize("compression", ["gzip", "bz2", None])
-def test_csv_compressed(path, glue_table, glue_database, use_threads, concurrent_partitioning, compression):
+def test_csv_compressed(
+    path, glue_table, glue_database, use_threads, concurrent_partitioning, compression, athena_workgroup
+):
     wr.s3.to_csv(
         df=get_df_csv(),
         path=path,
@@ -464,7 +468,7 @@ def test_csv_compressed(path, glue_table, glue_database, use_threads, concurrent
         concurrent_partitioning=concurrent_partitioning,
         compression=compression,
     )
-    df2 = wr.athena.read_sql_table(glue_table, glue_database)
+    df2 = wr.athena.read_sql_table(glue_table, glue_database, workgroup=athena_workgroup)
     assert df2.shape == (3, 11)
     assert df2["id"].sum() == 6
     ensure_data_types_csv(df2)
@@ -473,7 +477,7 @@ def test_csv_compressed(path, glue_table, glue_database, use_threads, concurrent
 @pytest.mark.xfail(is_ray_modin, raises=TypeError, reason="Broken sort_values in Modin")
 @pytest.mark.parametrize("use_threads", [True, False])
 @pytest.mark.parametrize("ctas_approach", [True, False])
-def test_opencsv_serde(path, glue_table, glue_database, use_threads, ctas_approach):
+def test_opencsv_serde(path, glue_table, glue_database, use_threads, ctas_approach, athena_workgroup):
     df = pd.DataFrame({"col": ["1", "2", "3"], "col2": ["A", "A", "B"]})
     response = wr.s3.to_csv(
         df=df,
@@ -503,7 +507,11 @@ def test_opencsv_serde(path, glue_table, glue_database, use_threads, ctas_approa
         serde_parameters={"separatorChar": ",", "quoteChar": '"', "escapeChar": "\\"},
     )
     df2 = wr.athena.read_sql_table(
-        table=glue_table, database=glue_database, use_threads=use_threads, ctas_approach=ctas_approach
+        table=glue_table,
+        database=glue_database,
+        use_threads=use_threads,
+        ctas_approach=ctas_approach,
+        workgroup=athena_workgroup,
     )
     df = df.map(lambda x: x.replace('"', "")).convert_dtypes()
     assert df.equals(df2.sort_values(by=list(df2)).reset_index(drop=True))

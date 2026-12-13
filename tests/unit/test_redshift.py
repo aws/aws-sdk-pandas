@@ -595,6 +595,7 @@ def test_spectrum_decimal_cast(
     glue_database: str,
     redshift_external_schema: str,
     databases_parameters: dict[str, Any],
+    athena_workgroup: str,
 ) -> None:
     df = pd.DataFrame(
         {"c0": [1, 2], "c1": [1, None], "c2": [2.22222, None], "c3": ["3.33333", None], "c4": [None, None]}
@@ -609,7 +610,7 @@ def test_spectrum_decimal_cast(
     )
 
     # Athena
-    df2 = wr.athena.read_sql_table(table=glue_table, database=glue_database)
+    df2 = wr.athena.read_sql_table(table=glue_table, database=glue_database, workgroup=athena_workgroup)
     assert df2.shape == (2, 5)
     df2 = df2[df2.c0 != 2].reset_index(drop=True)
     assert df2.c1[0] == Decimal("1.00000")
