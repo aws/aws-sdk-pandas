@@ -52,7 +52,7 @@ def pyarrow2athena(  # noqa: PLR0911,PLR0912
         return pyarrow2athena(dtype=dtype.value_type, ignore_null=ignore_null)
     if pa.types.is_decimal(dtype):
         return f"decimal({dtype.precision},{dtype.scale})"
-    if pa.types.is_list(dtype) or pa.types.is_large_list(dtype):
+    if pa.types.is_list(dtype) or pa.types.is_large_list(dtype) or pa.types.is_fixed_size_list(dtype):
         return f"array<{pyarrow2athena(dtype=dtype.value_type, ignore_null=ignore_null)}>"
     if pa.types.is_struct(dtype):
         return (
