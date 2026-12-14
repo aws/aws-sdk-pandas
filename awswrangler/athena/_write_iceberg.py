@@ -196,7 +196,7 @@ def _create_iceberg_table(
                 columns_comments=columns_comments,
             )
         ]
-    for statement in create_statements:
+    for statement_index, statement in enumerate(create_statements):
         query_execution_id: str = _start_query_execution(
             sql=statement,
             workgroup=workgroup,
@@ -208,7 +208,18 @@ def _create_iceberg_table(
             kms_key=kms_key,
             boto3_session=boto3_session,
         )
-        wait_query(query_execution_id=query_execution_id, boto3_session=boto3_session)
+        try:
+            wait_query(query_execution_id=query_execution_id, boto3_session=boto3_session)
+        except exceptions.QueryFailed:
+            is_create_statement = statement_index == 0
+            if (
+                wg_config.duckdb
+                and is_create_statement
+                and catalog.does_table_exist(database=database, table=table, boto3_session=boto3_session)
+            ):
+                # Another session created the table first, its column comments are kept
+                return
+            raise
 
 
 def _create_iceberg_table_sql(
@@ -266,7 +277,8 @@ def _create_duckdb_iceberg_table_sql(
     """Build the statements creating an Iceberg table on Athena DuckDB.
 
     Athena DuckDB uses DuckDB column types, table options in ``WITH (...)``, and ``COMMENT ON COLUMN`` statements
-    for column comments.
+    for column comments. Athena runs one statement per query, so the table is created without ``IF NOT EXISTS``,
+    which tells the session that created the table apart from one that lost a race to create it.
     """
     escaped_table = _escape_athena_dml_identifier(table)
     cols_str = ", ".join(
@@ -283,7 +295,7 @@ def _create_duckdb_iceberg_table_sql(
         f"\"{_escape_athena_dml_identifier(key)}\" = '{_escape_athena_string_literal(value)}'"
         for key, value in table_options.items()
     )
-    statements = [f'CREATE TABLE IF NOT EXISTS "{escaped_table}" ({cols_str}) {partition_cols_str}WITH ({options_str})']
+    statements = [f'CREATE TABLE "{escaped_table}" ({cols_str}) {partition_cols_str}WITH ({options_str})']
     for name, comment in (columns_comments or {}).items():
         if comment is not None and name in columns_types:
             statements.append(

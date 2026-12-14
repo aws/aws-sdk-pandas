@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import datetime
+import functools
 import logging
 from typing import Any
 
@@ -1450,7 +1451,7 @@ def test_merge_iceberg_escapes_malicious_column_name() -> None:
     "duckdb,name,expected_table,expected_column",
     [
         (False, "t`1", "CREATE TABLE IF NOT EXISTS `t``1`", "`c``0` bigint"),
-        (True, 't"1', 'CREATE TABLE IF NOT EXISTS "t""1"', '"c""0" BIGINT'),
+        (True, 't"1', 'CREATE TABLE "t""1"', '"c""0" BIGINT'),
     ],
     ids=["v3-backticks", "duckdb-double-quotes"],
 )
@@ -1488,6 +1489,42 @@ def test_create_iceberg_table_escapes_ddl_identifiers(
     sql = start.call_args.kwargs["sql"]
     assert expected_table in sql
     assert expected_column in sql
+
+
+@pytest.mark.parametrize("table_exists", [True, False])
+def test_create_duckdb_iceberg_table_skips_comments_when_another_session_created_it(table_exists: bool) -> None:
+    from unittest import mock
+
+    from awswrangler.athena import _write_iceberg
+
+    wg_config = _WorkGroupConfig(
+        enforced=False, s3_output=None, encryption=None, kms_key=None, managed_results=True, duckdb=True
+    )
+    with mock.patch.object(
+        _write_iceberg.catalog, "extract_athena_types", return_value=({"c0": "bigint"}, {})
+    ), mock.patch.object(_write_iceberg.catalog, "does_table_exist", return_value=table_exists), mock.patch.object(
+        _write_iceberg, "_start_query_execution", return_value="qid"
+    ) as start, mock.patch.object(
+        _write_iceberg, "wait_query", side_effect=wr.exceptions.QueryFailed("already exists")
+    ):
+        create = functools.partial(
+            _write_iceberg._create_iceberg_table,
+            df=pd.DataFrame({"c0": [1]}),
+            database="db",
+            table="t",
+            path="s3://bucket/t/",
+            wg_config=wg_config,
+            partition_cols=None,
+            additional_table_properties=None,
+            columns_comments={"c0": "comment"},
+        )
+        if table_exists:
+            create()
+        else:
+            with pytest.raises(wr.exceptions.QueryFailed):
+                create()
+
+    assert [call.kwargs["sql"].split(" ")[0] for call in start.call_args_list] == ["CREATE"]
 
 
 @pytest.mark.parametrize(
