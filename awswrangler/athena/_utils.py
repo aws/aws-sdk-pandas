@@ -772,7 +772,7 @@ def describe_table(
         return _describe_duckdb_table(
             wg_config=wg_config,
             table=table,
-            database=database or "default",
+            database=_without_backticks(database) if database else "default",
             workgroup=workgroup,
             s3_output=s3_output,
             encryption=encryption,
@@ -805,6 +805,12 @@ def describe_table(
         s3_additional_kwargs=s3_additional_kwargs,
     )
     return _parse_describe_table(raw_result)
+
+
+def _without_backticks(identifier: str) -> str:
+    if len(identifier) >= 2 and identifier.startswith("`") and identifier.endswith("`"):
+        return identifier[1:-1].replace("``", "`")
+    return identifier
 
 
 def _describe_duckdb_table(

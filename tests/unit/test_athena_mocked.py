@@ -772,3 +772,12 @@ def test_describe_duckdb_table_uses_describe_columns_and_current_catalog_columns
         "Partition": [False, False, False, True],
         "Comment": ["new a", "", "", "partition"],
     }
+
+
+@pytest.mark.parametrize("database", ["db", "`db`"])
+def test_describe_table_on_duckdb_accepts_backtick_quoted_databases(database: str) -> None:
+    with patch.object(
+        _utils, "_get_workgroup_config", return_value=_wg_config(duckdb=True, managed=True)
+    ), patch.object(_utils, "_describe_duckdb_table", return_value=pd.DataFrame()) as describe:
+        _utils.describe_table(table="t", database=database, workgroup="wg")
+    assert describe.call_args.kwargs["database"] == "db"
