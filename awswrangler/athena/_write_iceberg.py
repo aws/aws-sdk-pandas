@@ -132,7 +132,7 @@ def _pyarrow_type_to_duckdb(data_type: pa.DataType) -> str:
     if pa.types.is_decimal(data_type):
         return f"DECIMAL({data_type.precision}, {data_type.scale})"
     if pa.types.is_timestamp(data_type):
-        return "TIMESTAMP"
+        return "TIMESTAMPTZ" if data_type.tz else "TIMESTAMP"
     if data_type in _PYARROW_TO_DUCKDB_TYPES:
         return _PYARROW_TO_DUCKDB_TYPES[data_type]
     raise exceptions.UnsupportedType(f"Unsupported type for Athena DuckDB Iceberg tables: {data_type}")
@@ -140,10 +140,7 @@ def _pyarrow_type_to_duckdb(data_type: pa.DataType) -> str:
 
 def _athena_type_to_duckdb(col_name: str, type_str: str) -> str:
     """Translate an Athena (Hive) column type, e.g. ``array<struct<a:int>>``, into DuckDB syntax."""
-    validated_type = _validate_athena_ddl_type(col_name, type_str)
-    if validated_type.strip().lower() == "timestamp with time zone":
-        return "TIMESTAMPTZ"
-    return _pyarrow_type_to_duckdb(_data_types.athena2pyarrow(validated_type))
+    return _pyarrow_type_to_duckdb(_data_types.athena2pyarrow(_validate_athena_ddl_type(col_name, type_str)))
 
 
 def _normalize_duckdb_catalog_type(type_str: str) -> str:

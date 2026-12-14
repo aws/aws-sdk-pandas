@@ -341,6 +341,8 @@ def athena2pyarrow(dtype: str, df_type: str | None = None) -> pa.DataType:  # no
             return pa.timestamp(unit="s")
         else:
             return pa.timestamp(unit="ns")
+    if dtype == "timestampwithtimezone":
+        return pa.timestamp(unit="ns", tz="UTC")
     if dtype == "date":
         return pa.date32()
     if dtype in ("binary", "varbinary"):

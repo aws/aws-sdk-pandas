@@ -1501,6 +1501,9 @@ def test_create_iceberg_table_escapes_ddl_identifiers(
         ("decimal(10,2)", "DECIMAL(10, 2)"),
         ("timestamp", "TIMESTAMP"),
         ("timestamp with time zone", "TIMESTAMPTZ"),
+        ("array<timestamp with time zone>", "TIMESTAMPTZ[]"),
+        ("struct<a:timestamp with time zone>", 'STRUCT("a" TIMESTAMPTZ)'),
+        ("map<string,timestamp with time zone>", "MAP(VARCHAR, TIMESTAMPTZ)"),
         ("binary", "BLOB"),
     ],
 )
