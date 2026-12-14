@@ -62,8 +62,8 @@ def _module_level_functions(tree: ast.Module) -> list[ast.FunctionDef]:
 def test_athena_calls_use_test_controlled_workgroups() -> None:
     """Every Athena call in the tests must pick a workgroup created by the tests (e.g. ``athena_workgroup``).
 
-    Without a workgroup, queries run in the account's ``primary`` workgroup, whose configuration (e.g. where query
-    results are stored) the tests don't control.
+    Without a workgroup, queries run in the account's ``primary`` workgroup, whose engine version and query result
+    storage the tests don't control.
     """
     offending_calls: list[str] = []
     for path in sorted(_TESTS_DIR.glob("test_*.py")):
