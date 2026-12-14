@@ -497,6 +497,40 @@ def test_athena_to_iceberg_schema_evolution_fill_missing_columns(
     assert_pandas_equals(df_actual, df_expected)
 
 
+def test_athena_to_iceberg_fill_missing_nested_and_binary_columns(
+    path: str, path2: str, glue_database: str, glue_table: str, athena_workgroup: str
+) -> None:
+    df = pd.DataFrame({"c0": [0, 1], "c1": [["a"], ["b", "c"]], "c2": [b"x", b"y"]})
+    wr.athena.to_iceberg(
+        df=df,
+        database=glue_database,
+        table=glue_table,
+        table_location=path,
+        temp_path=path2,
+        keep_files=False,
+        workgroup=athena_workgroup,
+    )
+
+    wr.athena.to_iceberg(
+        df=pd.DataFrame({"c0": [2]}),
+        database=glue_database,
+        table=glue_table,
+        table_location=path,
+        temp_path=path2,
+        keep_files=False,
+        fill_missing_columns_in_df=True,
+        workgroup=athena_workgroup,
+    )
+
+    df_actual = wr.athena.read_sql_table(
+        table=glue_table, database=glue_database, ctas_approach=False, unload_approach=False, workgroup=athena_workgroup
+    )
+    df_actual = df_actual.sort_values("c0").reset_index(drop=True)
+    assert df_actual["c0"].tolist() == [0, 1, 2]
+    assert df_actual["c1"].isna().tolist() == [False, False, True]
+    assert df_actual["c2"].isna().tolist() == [False, False, True]
+
+
 def test_athena_to_iceberg_schema_evolution_drop_columns_error(
     path: str, path2: str, glue_database: str, glue_table: str, athena_workgroup: str
 ) -> None:

@@ -342,16 +342,18 @@ def _determine_differences(
     original_column_names = set(catalog_column_types)
     new_column_names = set(frame_columns_types)
 
-    new_columns = {col: frame_columns_types[col] for col in new_column_names - original_column_names}
-    missing_columns = {col: catalog_column_types[col] for col in original_column_names - new_column_names}
-
     def comparable(type_str: str) -> str:
         return _normalize_duckdb_catalog_type(type_str) if duckdb else type_str
+
+    catalog_column_types = {col: comparable(type_str) for col, type_str in catalog_column_types.items()}
+
+    new_columns = {col: frame_columns_types[col] for col in new_column_names - original_column_names}
+    missing_columns = {col: catalog_column_types[col] for col in original_column_names - new_column_names}
 
     columns_to_change = [
         col
         for col in original_column_names.intersection(new_column_names)
-        if comparable(frame_columns_types[col]) != comparable(catalog_column_types[col])
+        if comparable(frame_columns_types[col]) != catalog_column_types[col]
     ]
     modified_columns = {col: frame_columns_types[col] for col in columns_to_change}
 
