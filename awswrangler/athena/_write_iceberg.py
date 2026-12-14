@@ -848,8 +848,13 @@ def to_iceberg(  # noqa: PLR0913, PLR0917
             # Add missing columns to the DataFrame
             if fill_missing_columns_in_df and schema_differences["missing_columns"]:
                 for col_name, col_type in schema_differences["missing_columns"].items():
-                    df[col_name] = None
-                    df[col_name] = df[col_name].astype(_data_types.athena2pandas(col_type))
+                    pandas_type = _data_types.athena2pandas(col_type)
+                    # astype(bytes) would turn the nulls into b"None"
+                    df[col_name] = pd.Series(
+                        None, index=df.index, dtype="object" if pandas_type == "bytes" else pandas_type
+                    )
+                # The filled columns only hold nulls, so their types can't be inferred from the data
+                dtype = {**schema_differences["missing_columns"], **(dtype or {})}
 
                 schema_differences["missing_columns"] = {}
 
