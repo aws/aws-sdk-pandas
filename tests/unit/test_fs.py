@@ -1,8 +1,8 @@
+import io
 import logging
 
 import boto3
 import pytest
-import s3fs
 
 import awswrangler as wr
 from awswrangler.s3._fs import open_s3_object
@@ -36,8 +36,7 @@ def test_read_one_shot(path, seq, length):
     bucket, key = wr._utils.parse_path(path)
     text = "0123456789"
     client_s3.put_object(Body=text, Bucket=bucket, Key=key)
-    fs = s3fs.S3FileSystem()
-    with fs.open(path, "rb") as f:
+    with io.BytesIO(text.encode("utf-8")) as f:
         with open_s3_object(path, mode="rb", s3_block_size=-1, use_threads=True) as s3obj:
             for i in seq:
                 s3obj.seek(i)
@@ -62,8 +61,7 @@ def test_read(path, use_threads, block_size, seq, length):
     bucket, key = wr._utils.parse_path(path)
     text = "0123456789"
     client_s3.put_object(Body=text, Bucket=bucket, Key=key)
-    fs = s3fs.S3FileSystem()
-    with fs.open(path, "rb") as f:
+    with io.BytesIO(text.encode("utf-8")) as f:
         with open_s3_object(path, mode="rb", s3_block_size=block_size, use_threads=use_threads) as s3obj:
             for i in seq:
                 s3obj.seek(i)
