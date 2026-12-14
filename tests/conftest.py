@@ -26,14 +26,17 @@ from ._utils import (
 )
 
 ATHENA_ENGINES = ("v3", "duckdb")
+# Athena DuckDB needs a botocore with GetQueryResultStream, which the locked dependencies can't have until
+# aiobotocore supports it
+DEFAULT_ATHENA_ENGINES = ("v3",)
 
 
 def pytest_addoption(parser: pytest.Parser) -> None:
     parser.addoption(
         "--athena-engines",
-        default=os.environ.get("AWS_SDK_PANDAS_TEST_ATHENA_ENGINES", ",".join(ATHENA_ENGINES)),
+        default=os.environ.get("AWS_SDK_PANDAS_TEST_ATHENA_ENGINES", ",".join(DEFAULT_ATHENA_ENGINES)),
         help="Comma-separated Athena engines to run the Athena tests on (v3, duckdb). "
-        "Defaults to $AWS_SDK_PANDAS_TEST_ATHENA_ENGINES, or all engines.",
+        f"Defaults to $AWS_SDK_PANDAS_TEST_ATHENA_ENGINES, or {','.join(DEFAULT_ATHENA_ENGINES)}.",
     )
 
 
