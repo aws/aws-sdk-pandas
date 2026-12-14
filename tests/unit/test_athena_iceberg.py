@@ -18,7 +18,7 @@ from .._utils import (
 
 logging.getLogger("awswrangler").setLevel(logging.DEBUG)
 
-pytestmark = pytest.mark.distributed
+pytestmark = [pytest.mark.distributed, pytest.mark.skip_on_duckdb(reason="Iceberg writes")]
 
 
 @pytest.mark.parametrize("partition_cols", [None, ["name"], ["name", "day(ts)"]])
