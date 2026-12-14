@@ -727,3 +727,48 @@ def test_generate_create_query_for_duckdb_view() -> None:
     with patch("awswrangler._utils.client", return_value=glue):
         query = wr.athena.generate_create_query(table="v", database="db")
     assert query == 'CREATE OR REPLACE VIEW "v" AS \nSELECT c0 FROM db.t'
+
+
+def test_describe_duckdb_table_uses_describe_columns_and_current_catalog_columns() -> None:
+    glue_table = {
+        "Table": {
+            "StorageDescriptor": {
+                "Columns": [
+                    {"Name": "a", "Type": "int", "Comment": "old a", "Parameters": {"iceberg.field.current": "false"}},
+                    {
+                        "Name": "a",
+                        "Type": "bigint",
+                        "Comment": "new a",
+                        "Parameters": {"iceberg.field.current": "true"},
+                    },
+                    {"Name": "b", "Type": "string"},
+                ]
+            },
+            "PartitionKeys": [{"Name": "p", "Type": "string", "Comment": "partition"}],
+        }
+    }
+    glue = MagicMock()
+    glue.get_table.return_value = glue_table
+    describe_rows = [["a", "BIGINT", "YES"], ["b", "VARCHAR", "YES"], ["c", "DATE", "YES"], ["p", "VARCHAR", "YES"]]
+    with patch.object(_utils._utils, "client", return_value=glue), patch.object(
+        _utils, "_start_query_execution", return_value="query-id"
+    ), patch.object(_utils._executions, "wait_query"), patch.object(
+        _utils, "_get_query_result_rows", return_value=describe_rows
+    ):
+        df = _utils._describe_duckdb_table(
+            wg_config=_wg_config(duckdb=True, managed=True),
+            table="t",
+            database="db",
+            workgroup="wg",
+            s3_output=None,
+            encryption=None,
+            kms_key=None,
+            athena_query_wait_polling_delay=0.1,
+            boto3_session=None,
+        )
+    assert df.to_dict("list") == {
+        "Column Name": ["a", "b", "c", "p"],
+        "Type": ["BIGINT", "VARCHAR", "DATE", "VARCHAR"],
+        "Partition": [False, False, False, True],
+        "Comment": ["new a", "", "", "partition"],
+    }

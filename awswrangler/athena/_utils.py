@@ -838,16 +838,39 @@ def _describe_duckdb_table(
         boto3_session=boto3_session,
         athena_query_wait_polling_delay=athena_query_wait_polling_delay,
     )
-    engine_column_types: dict[str | None, str | None] = {
-        column_name: column_type
-        for column_name, column_type, *_ in _get_query_result_rows(
-            query_execution_id=query_id, boto3_session=boto3_session
-        )
-    }
-    catalog_columns = catalog.table(database=database, table=table, boto3_session=boto3_session)
-    described = catalog_columns[catalog_columns["Column Name"].isin(engine_column_types)].copy()
-    described["Type"] = described["Column Name"].map(engine_column_types)
-    return described.reset_index(drop=True)
+    engine_columns = _get_query_result_rows(query_execution_id=query_id, boto3_session=boto3_session)
+    catalog_columns = _get_current_catalog_columns(database=database, table=table, boto3_session=boto3_session)
+    return pd.DataFrame(
+        [
+            {
+                "Column Name": column_name,
+                "Type": column_type,
+                "Partition": catalog_columns.get(column_name, {}).get("Partition", False),
+                "Comment": catalog_columns.get(column_name, {}).get("Comment", ""),
+            }
+            for column_name, column_type, *_ in engine_columns
+        ],
+        columns=["Column Name", "Type", "Partition", "Comment"],
+    )
+
+
+def _get_current_catalog_columns(
+    database: str, table: str, boto3_session: boto3.Session | None
+) -> dict[str | None, dict[str, Any]]:
+    """Get the partition and comment information of a table's columns from the Glue Data Catalog.
+
+    Columns of Iceberg tables that were dropped are kept in the catalog, marked ``iceberg.field.current=false``,
+    and are left out.
+    """
+    client_glue = _utils.client(service_name="glue", session=boto3_session)
+    glue_table = client_glue.get_table(DatabaseName=database, Name=table)["Table"]
+    columns: dict[str | None, dict[str, Any]] = {}
+    for column in glue_table.get("StorageDescriptor", {}).get("Columns", []):
+        if column.get("Parameters", {}).get("iceberg.field.current") != "false":
+            columns[column["Name"]] = {"Partition": False, "Comment": column.get("Comment", "")}
+    for column in glue_table.get("PartitionKeys", []):
+        columns[column["Name"]] = {"Partition": True, "Comment": column.get("Comment", "")}
+    return columns
 
 
 def _get_query_result_rows(query_execution_id: str, boto3_session: boto3.Session | None) -> list[list[str | None]]:
