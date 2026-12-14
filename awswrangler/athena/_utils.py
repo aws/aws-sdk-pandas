@@ -1366,8 +1366,8 @@ def show_create_table(
     wg_config = _get_workgroup_config(session=boto3_session, workgroup=workgroup)
     if wg_config.duckdb:
         raise exceptions.InvalidArgumentValue(
-            "SHOW CREATE TABLE is not supported on Athena DuckDB. Use wr.athena.generate_create_query(), "
-            "which generates the statement from the Glue Data Catalog."
+            "SHOW CREATE TABLE is not supported on Athena DuckDB. For views and Hive tables, "
+            "wr.athena.generate_create_query() generates the statement from the Glue Data Catalog."
         )
     query = f"SHOW CREATE TABLE `{table}`;"
     if (database is not None) and (not database.startswith("`")):
@@ -1459,6 +1459,11 @@ def generate_create_query(
         glue_base64_query: str = table_detail["ViewOriginalText"].replace("/* Presto View: ", "").replace(" */", "")
         glue_query: str = json.loads(base64.b64decode(glue_base64_query))["originalSql"]
         return f"""CREATE OR REPLACE VIEW "{table}" AS \n{glue_query}"""
+    if table_detail.get("Parameters", {}).get("table_type", "").upper() == "ICEBERG":
+        raise exceptions.InvalidArgumentValue(
+            f"Table {table} is an Iceberg table. The Glue Data Catalog doesn't record its partitioning, "
+            "so its create statement can't be generated."
+        )
     if table_detail["TableType"] == "EXTERNAL_TABLE":
         columns: str = parse_columns(columns_description=table_detail["StorageDescriptor"]["Columns"])
         query_parts: list[str] = [f"""CREATE EXTERNAL TABLE `{table}`(\n{columns})"""]

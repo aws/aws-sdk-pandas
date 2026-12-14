@@ -781,3 +781,18 @@ def test_describe_table_on_duckdb_accepts_backtick_quoted_databases(database: st
     ), patch.object(_utils, "_describe_duckdb_table", return_value=pd.DataFrame()) as describe:
         _utils.describe_table(table="t", database=database, workgroup="wg")
     assert describe.call_args.kwargs["database"] == "db"
+
+
+@pytest.mark.parametrize("table_type", ["ICEBERG", "iceberg"])
+def test_generate_create_query_rejects_iceberg_tables(table_type: str) -> None:
+    glue_client = MagicMock()
+    glue_client.get_table.return_value = {
+        "Table": {
+            "TableType": "EXTERNAL_TABLE",
+            "StorageDescriptor": {"Columns": [{"Name": "c0", "Type": "bigint"}], "Location": "s3://bucket/t"},
+            "Parameters": {"table_type": table_type},
+        }
+    }
+    with patch.object(_utils._utils, "client", return_value=glue_client):
+        with pytest.raises(wr.exceptions.InvalidArgumentValue, match="Iceberg"):
+            wr.athena.generate_create_query(table="t", database="db")
