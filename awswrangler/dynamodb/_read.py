@@ -183,8 +183,9 @@ def _convert_items_chunked(
     as_dataframe: bool,
     arrow_kwargs: dict[str, Any],
 ) -> Iterator[pd.DataFrame] | Iterator[_ItemsListType]:
+    schema = arrow_kwargs.pop("schema", None)
     for items in items_iterator:
-        yield _convert_items(items, as_dataframe, arrow_kwargs)
+        yield _convert_items(items, as_dataframe, {**arrow_kwargs, "schema": schema})
 
 
 def _read_scan_chunked(
