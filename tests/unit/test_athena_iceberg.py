@@ -1444,3 +1444,112 @@ def test_delete_from_iceberg_overwrite_escapes_table() -> None:
     table = 'v" ; DROP TABLE x --'
     stmt = f'DELETE FROM "{_escape_athena_dml_identifier(table)}"'
     assert stmt == 'DELETE FROM "v"" ; DROP TABLE x --"'
+
+
+# ---- Partition transforms with mode="overwrite_partitions" (#2845) ----
+
+
+@pytest.mark.parametrize(
+    "col, expected",
+    [
+        ("id", 'target."id"'),
+        ("year(ts)", "date_trunc('year', target.\"ts\")"),
+        ("month(ts)", "date_trunc('month', target.\"ts\")"),
+        ("day(ts)", "date_trunc('day', target.\"ts\")"),
+        ("hour(ts)", "date_trunc('hour', target.\"ts\")"),
+    ],
+)
+def test_partition_transform_to_sql(col: str, expected: str) -> None:
+    from awswrangler.athena._write_iceberg import _partition_transform_to_sql
+
+    assert _partition_transform_to_sql(col, alias="target") == expected
+
+
+def test_partition_transform_to_sql_truncate() -> None:
+    from awswrangler.athena._write_iceberg import _partition_transform_to_sql
+
+    types = {"name": "string", "code": "varchar(20)", "n": "bigint"}
+    assert _partition_transform_to_sql("truncate(3, name)", "target", types) == 'substr(target."name", 1, 3)'
+    assert _partition_transform_to_sql("truncate(3, code)", None, types) == 'substr("code", 1, 3)'
+    assert (
+        _partition_transform_to_sql("truncate(10, n)", "target", types)
+        == '(target."n" - (((target."n" % 10) + 10) % 10))'
+    )
+
+
+@pytest.mark.parametrize(
+    "col, types",
+    [
+        ("bucket(16, id)", {"id": "bigint"}),
+        ("truncate(2, price)", {"price": "decimal(10,2)"}),
+        ("void(id)", {"id": "bigint"}),
+    ],
+)
+def test_partition_transform_to_sql_unsupported(col: str, types: dict[str, str]) -> None:
+    from awswrangler.athena._write_iceberg import _partition_transform_to_sql
+
+    with pytest.raises(wr.exceptions.InvalidArgumentValue):
+        _partition_transform_to_sql(col, alias="target", column_types=types)
+
+
+def test_iceberg_truncate_matches_spec_for_negative_integers() -> None:
+    # Iceberg spec: truncate(W, v) = v - (((v % W) + W) % W); Athena's % keeps the dividend's sign like C
+    def athena_mod(a: int, b: int) -> int:
+        return int(np.fmod(a, b))
+
+    for v, expected in [(1, 0), (-1, -10), (9, 0), (10, 10), (-10, -10), (-11, -20)]:
+        assert v - athena_mod(athena_mod(v, 10) + 10, 10) == expected
+
+
+@pytest.mark.parametrize("partition_col", ["day(ts)", "hour(ts)", "month(ts)"])
+def test_athena_to_iceberg_overwrite_partitions_transform(
+    path: str,
+    path2: str,
+    glue_database: str,
+    glue_table: str,
+    athena_workgroup: str,
+    partition_col: str,
+) -> None:
+    df1 = pd.DataFrame(
+        {
+            "id": [1, 2, 3],
+            "ts": [ts("2020-01-03 10:00:00.0"), ts("2020-02-03 10:00:00.0"), ts("2020-02-04 11:00:00.0")],
+        }
+    )
+    df1["id"] = df1["id"].astype("Int64")
+    wr.athena.to_iceberg(
+        df=df1,
+        database=glue_database,
+        table=glue_table,
+        table_location=path,
+        temp_path=path2,
+        partition_cols=[partition_col],
+        keep_files=False,
+        workgroup=athena_workgroup,
+    )
+
+    # Two new rows in the same partition as id=2: must replace only that partition
+    df2 = pd.DataFrame({"id": [4, 5], "ts": [ts("2020-02-03 10:15:00.0"), ts("2020-02-03 10:45:00.0")]})
+    df2["id"] = df2["id"].astype("Int64")
+    wr.athena.to_iceberg(
+        df=df2,
+        database=glue_database,
+        table=glue_table,
+        table_location=path,
+        temp_path=path2,
+        partition_cols=[partition_col],
+        keep_files=False,
+        mode="overwrite_partitions",
+        workgroup=athena_workgroup,
+    )
+
+    df_actual = wr.athena.read_sql_query(
+        sql=f'SELECT id FROM "{glue_table}" ORDER BY id',
+        database=glue_database,
+        ctas_approach=False,
+        unload_approach=False,
+        workgroup=athena_workgroup,
+    )
+    # month(ts) groups 2020-02-03 and 2020-02-04, so id=3 is replaced too; 2020-01-03 always survives
+    expected_ids = [1, 4, 5] if partition_col == "month(ts)" else [1, 3, 4, 5]
+    assert df_actual["id"].tolist() == expected_ids
