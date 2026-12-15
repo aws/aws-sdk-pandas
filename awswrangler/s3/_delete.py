@@ -57,10 +57,11 @@ def _delete_objects(
     deleted = res.get("Deleted", [])
     _logger.debug("Deleted %s objects", len(deleted))
     errors = res.get("Errors", [])
-    for error in errors:
-        _logger.debug("error: %s", error)
-        if "Code" not in error or error["Code"] != "InternalError":
-            raise exceptions.ServiceApiError(errors)
+    # A successful HTTP response can contain per-key failures. Callers
+    # replacing a dataset must not continue when any old file survived.
+    if errors:
+        _logger.debug("errors: %s", errors)
+        raise exceptions.ServiceApiError(errors)
 
 
 @_utils.validate_distributed_kwargs(
