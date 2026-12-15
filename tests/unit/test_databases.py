@@ -123,3 +123,10 @@ def test_generate_placeholder_parameter_pairs_datetime_only_frame() -> None:
     df = pd.DataFrame({"ts": pd.Series([datetime.datetime(2020, 1, 1, 12, 30), None], dtype="datetime64[ns]")})
     pairs = list(_db_utils.generate_placeholder_parameter_pairs(df=df, column_placeholders="%s", chunksize=10))
     assert pairs == [("(%s), (%s)", [datetime.datetime(2020, 1, 1, 12, 30), None])]
+
+
+def test_generate_placeholder_parameter_pairs_timedelta_values() -> None:
+    df = pd.DataFrame({"duration": pd.Series([datetime.timedelta(seconds=5), None], dtype="timedelta64[ns]")})
+    pairs = list(_db_utils.generate_placeholder_parameter_pairs(df=df, column_placeholders="%s", chunksize=10))
+    assert pairs == [("(%s), (%s)", [datetime.timedelta(seconds=5), None])]
+    assert type(pairs[0][1][0]) is datetime.timedelta

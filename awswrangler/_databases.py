@@ -385,6 +385,8 @@ def generate_placeholder_parameter_pairs(
             return None
         if hasattr(value, "to_pydatetime"):
             return value.to_pydatetime()
+        if hasattr(value, "to_pytimedelta"):
+            return value.to_pytimedelta()
 
         return value
 
