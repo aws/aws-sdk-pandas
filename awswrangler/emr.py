@@ -202,6 +202,10 @@ def _build_cluster_args(**pars: Any) -> dict[str, Any]:  # noqa: PLR0912,PLR0915
         logging_bucket, _ = _utils.parse_path(pars["logging_s3_path"])
         _verify_bucket_ownership(logging_bucket, account_id, boto3_session=pars["boto3_session"])
 
+    # Work on a copy so the caller's dict is not mutated by the writes below.
+    if pars["spark_defaults"] is not None:
+        pars["spark_defaults"] = dict(pars["spark_defaults"])
+
     spark_env: dict[str, str] | None = None
     yarn_env: dict[str, str] | None = None
     livy_env: dict[str, str] | None = None
