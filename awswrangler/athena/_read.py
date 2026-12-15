@@ -188,8 +188,8 @@ def _fetch_parquet_result(
         if chunked:
             return (df,)
         return df
-    if not pyarrow_additional_kwargs:
-        pyarrow_additional_kwargs = {}
+    # copy so the caller's dict is not modified
+    pyarrow_additional_kwargs = dict(pyarrow_additional_kwargs) if pyarrow_additional_kwargs else {}
     if categories:
         pyarrow_additional_kwargs["categories"] = categories
     _logger.debug("Reading Parquet result from %d paths", len(paths))
