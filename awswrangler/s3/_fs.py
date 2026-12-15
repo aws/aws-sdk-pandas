@@ -318,9 +318,10 @@ class _S3ObjectBase(io.RawIOBase):
             return None  # Does not require download
 
         if self._one_shot_download:
+            # Keep the cache bounds unchanged if the download fails.
+            self._cache = self._fetch_range_proxy(0, self._size)
             self._start = 0
             self._end = self._size
-            self._cache = self._fetch_range_proxy(self._start, self._end)
             return None
 
         if end - start >= self._s3_block_size:  # Fetching length greater than cache length
@@ -525,23 +526,32 @@ class _S3ObjectBase(io.RawIOBase):
 
     def readline(self, length: int | None = -1) -> bytes:
         """Read until the next line terminator."""
-        length = -1 if length is None else length
-        end: int = self._loc + self._s3_block_size
-        end = self._size if end > self._size else end
-        self._fetch(self._loc, end)
-        while True:
-            found: int = self._cache[self._loc - self._start :].find(self._newline.encode(encoding=self._encoding))
+        if not self.readable():
+            raise ValueError("File not in read mode.")
+        if self.closed:
+            raise ValueError("I/O operation on closed file.")
+        stop = self._size if length is None or length < 0 else min(self._loc + length, self._size)
+        terminator = (self._newline or "\n").encode(self._encoding)
+        line = bytearray()
+        # A failed refill must leave the whole line available to a retry.
+        cursor = self._loc
+        while cursor < stop:
+            if not self._start <= cursor < self._end:
+                end = self._size if self._one_shot_download else min(cursor + self._s3_block_size, self._size)
+                self._fetch(cursor, end)
 
-            if 0 < length < found:
-                return self.read(length + 1)
+            start = cursor - self._start
+            end = min(stop, self._end) - self._start
+            # Checking the last byte also handles a terminator split across blocks.
+            found = self._cache.find(terminator[-1:], start, end)
             if found >= 0:
-                return self.read(found + 1)
-            if self._end >= self._size:
-                return self.read(-1)
-
-            end = self._end + self._s3_half_block_size
-            end = self._size if end > self._size else end
-            self._fetch(self._loc, end)
+                end = found + 1
+            line.extend(self._cache[start:end])
+            cursor = self._start + end
+            if found >= 0 and line.endswith(terminator):
+                break
+        self._loc = cursor
+        return bytes(line)
 
     def write(self, data: bytes | bytearray | memoryview) -> int:  # type: ignore[override]
         """Write data to buffer and only upload on close() or if buffer is greater than or equal to _MIN_WRITE_BLOCK."""
