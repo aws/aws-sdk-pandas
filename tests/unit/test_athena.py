@@ -981,8 +981,7 @@ def test_athena(path, glue_database, glue_table, kms_key, workgroup0, workgroup1
     assert len(df.index) == 3
     ensure_data_types(df=df)
     ensure_athena_query_metadata(df=df, ctas_approach=False, encrypted=False)
-    if athena_engine == "v3":
-        wr.athena.repair_table(table=glue_table, database=glue_database, workgroup=athena_workgroup)
+    wr.athena.repair_table(table=glue_table, database=glue_database, workgroup=athena_workgroup)
     assert len(wr.athena.describe_table(database=glue_database, table=glue_table, workgroup=athena_workgroup).index) > 0
     engine_specific_columns = ["Type"] if athena_engine == "duckdb" else []
     assert (

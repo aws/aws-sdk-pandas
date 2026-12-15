@@ -703,16 +703,33 @@ def test_get_data_manifest_reads_all_pages() -> None:
     assert paths == ["s3://bucket/t/a", "s3://bucket/t/b"]
 
 
-@pytest.mark.parametrize(
-    "function,suggestion",
-    [(wr.athena.show_create_table, "generate_create_query"), (wr.athena.repair_table, "add_parquet_partitions")],
-    ids=["show_create_table", "repair_table"],
-)
-def test_hive_statements_are_rejected_on_duckdb(function: Any, suggestion: str) -> None:
+def test_show_create_table_is_rejected_on_duckdb() -> None:
     with patch.object(
         _utils, "_get_workgroup_config", return_value=_wg_config(duckdb=True, managed=True)
-    ), pytest.raises(exceptions.InvalidArgumentValue, match=suggestion):
-        function(table="t", database="db", workgroup="wg")
+    ), pytest.raises(exceptions.InvalidArgumentValue, match="generate_create_query"):
+        wr.athena.show_create_table(table="t", database="db", workgroup="wg")
+
+
+@pytest.mark.parametrize(
+    "database,data_source,expected_sql",
+    [
+        ("db", None, """CALL glue_repair_table('"AwsDataCatalog"."db"."t''1"')"""),
+        ("`db`", "cat", """CALL glue_repair_table('"cat"."db"."t''1"')"""),
+        (None, None, """CALL glue_repair_table('"AwsDataCatalog"."default"."t''1"')"""),
+    ],
+)
+def test_repair_table_on_duckdb_calls_glue_repair_table(
+    database: str | None, data_source: str | None, expected_sql: str
+) -> None:
+    with patch.object(
+        _utils, "_get_workgroup_config", return_value=_wg_config(duckdb=True, managed=True)
+    ), patch.object(_utils, "_start_query_execution", return_value="qid") as start, patch.object(
+        _utils._executions, "wait_query", return_value={"Status": {"State": "SUCCEEDED"}}
+    ):
+        state = wr.athena.repair_table(table="t'1", database=database, data_source=data_source, workgroup="wg")
+
+    assert state == "SUCCEEDED"
+    assert start.call_args.kwargs["sql"] == expected_sql
 
 
 def test_generate_create_query_for_duckdb_view() -> None:

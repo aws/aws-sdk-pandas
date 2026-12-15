@@ -639,6 +639,8 @@ def repair_table(
 ) -> str:
     """Run the Hive's metastore consistency check: 'MSCK REPAIR TABLE table;'.
 
+    On Athena DuckDB, runs ``CALL glue_repair_table('catalog.database.table')`` instead.
+
     Recovers partitions and data associated with partitions.
     Use this statement when you add partitions to the catalog.
     It is possible it will take some time to add all partitions.
@@ -683,13 +685,15 @@ def repair_table(
     """
     wg_config = _get_workgroup_config(session=boto3_session, workgroup=workgroup)
     if wg_config.duckdb:
-        raise exceptions.InvalidArgumentValue(
-            "MSCK REPAIR TABLE is not supported on Athena DuckDB. Add the partitions to the Glue Data Catalog, "
-            "e.g. with wr.catalog.add_parquet_partitions() or wr.catalog.add_csv_partitions()."
+        database = _without_backticks(database) if database else "default"
+        qualified_table = ".".join(
+            _quote_identifier(identifier) for identifier in (data_source or "AwsDataCatalog", database, table)
         )
-    query = f"MSCK REPAIR TABLE `{table}`;"
-    if (database is not None) and (not database.startswith("`")):
-        database = f"`{database}`"
+        query = f"CALL glue_repair_table('{_escape_sql_string_literal(qualified_table)}')"
+    else:
+        query = f"MSCK REPAIR TABLE `{table}`;"
+        if (database is not None) and (not database.startswith("`")):
+            database = f"`{database}`"
     query_id = _start_query_execution(
         wg_config=wg_config,
         sql=query,
