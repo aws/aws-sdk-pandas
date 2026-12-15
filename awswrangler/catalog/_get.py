@@ -260,7 +260,7 @@ def get_tables(
     client_glue = _utils.client(service_name="glue", session=boto3_session)
     paginator = client_glue.get_paginator("get_tables")
     args: dict[str, str] = {}
-    if (name_prefix is not None) and (name_suffix is not None) and (name_contains is not None):
+    if name_contains is not None and (name_prefix is not None or name_suffix is not None):
         raise exceptions.InvalidArgumentCombination(
             "Please, do not filter using name_contains and "
             "name_prefix/name_suffix at the same time. Only "
