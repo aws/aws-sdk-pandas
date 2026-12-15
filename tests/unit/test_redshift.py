@@ -1636,7 +1636,7 @@ def test_copy_serialize_to_json_super(
 
     df["id"] = df["id"].astype("Int64")
     # Serialize JSON
-    df["text"] = df["text"].apply(json.dumps)
+    df["text"] = df["text"].apply(json.dumps).astype("string")
 
     wr.redshift.copy(
         df=df,
