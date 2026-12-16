@@ -1400,6 +1400,12 @@ def show_create_table(
     return cast(str, raw_result.createtab_stmt.str.strip().str.cat(sep=" "))
 
 
+def _escape_hive_string_literal(value: Any) -> str:
+    # generate_create_query emits Hive DDL for EXTERNAL tables. Hive string literals escape with a backslash
+    # (a doubled quote is not an escape there), and the backslash itself must be escaped first.
+    return str(value).replace("\\", "\\\\").replace("'", "\\'")
+
+
 @apply_configs
 def generate_create_query(
     table: str,
@@ -1433,13 +1439,18 @@ def generate_create_query(
     >>> view_create_query: str = wr.athena.generate_create_query(table='my_view', database='default')
 
     """
+    from awswrangler.athena._write_iceberg import (  # noqa: PLC0415
+        _escape_athena_ddl_identifier,
+        _validate_athena_ddl_type,
+    )
 
     def parse_columns(columns_description: list["ColumnOutputTypeDef"]) -> str:
         columns_str: list[str] = []
         for column in columns_description:
-            column_str = f"  `{column['Name']}` {column['Type']}"
+            name = column["Name"]
+            column_str = f"  `{_escape_athena_ddl_identifier(name)}` {_validate_athena_ddl_type(name, column['Type'], extra_chars='.-')}"
             if "Comment" in column:
-                column_str += f" COMMENT '{column['Comment']}'"
+                column_str += f" COMMENT '{_escape_hive_string_literal(column['Comment'])}'"
             columns_str.append(column_str)
         return ", \n".join(columns_str)
 
@@ -1448,7 +1459,7 @@ def generate_create_query(
         for key, value in parameters.items():
             if key == "EXTERNAL":
                 continue
-            property_key_value = f"  '{key}'='{value}'"
+            property_key_value = f"  '{_escape_hive_string_literal(key)}'='{_escape_hive_string_literal(value)}'"
             properties_str.append(property_key_value)
         return ", \n".join(properties_str)
 
@@ -1456,13 +1467,14 @@ def generate_create_query(
     table_detail = client_glue.get_table(**_catalog_id(catalog_id=catalog_id, DatabaseName=database, Name=table))[
         "Table"
     ]
+    view_name = table.replace('"', '""')
     is_duckdb_view = table_detail.get("Parameters", {}).get("duckdb_view") == "true"
     if table_detail["TableType"] == "VIRTUAL_VIEW" and is_duckdb_view:
-        return f"""CREATE OR REPLACE VIEW "{table}" AS \n{table_detail["ViewOriginalText"].strip()}"""
+        return f"""CREATE OR REPLACE VIEW "{view_name}" AS \n{table_detail["ViewOriginalText"].strip()}"""
     if table_detail["TableType"] == "VIRTUAL_VIEW":
         glue_base64_query: str = table_detail["ViewOriginalText"].replace("/* Presto View: ", "").replace(" */", "")
         glue_query: str = json.loads(base64.b64decode(glue_base64_query))["originalSql"]
-        return f"""CREATE OR REPLACE VIEW "{table}" AS \n{glue_query}"""
+        return f"""CREATE OR REPLACE VIEW "{view_name}" AS \n{glue_query}"""
     if table_detail.get("Parameters", {}).get("table_type", "").upper() == "ICEBERG":
         raise exceptions.InvalidArgumentValue(
             f"Table {table} is an Iceberg table. The Glue Data Catalog doesn't record its partitioning, "
@@ -1470,7 +1482,7 @@ def generate_create_query(
         )
     if table_detail["TableType"] == "EXTERNAL_TABLE":
         columns: str = parse_columns(columns_description=table_detail["StorageDescriptor"]["Columns"])
-        query_parts: list[str] = [f"""CREATE EXTERNAL TABLE `{table}`(\n{columns})"""]
+        query_parts: list[str] = [f"""CREATE EXTERNAL TABLE `{_escape_athena_ddl_identifier(table)}`(\n{columns})"""]
         partitioned_columns: str = parse_columns(columns_description=table_detail["PartitionKeys"])
         if partitioned_columns:
             query_parts.append(f"""PARTITIONED BY ( \n{partitioned_columns})""")
@@ -1478,13 +1490,13 @@ def generate_create_query(
 
         query_parts += [
             """ROW FORMAT SERDE """,
-            f"""  '{table_detail["StorageDescriptor"]["SerdeInfo"]["SerializationLibrary"]}' """,
+            f"""  '{_escape_hive_string_literal(table_detail["StorageDescriptor"]["SerdeInfo"]["SerializationLibrary"])}' """,
             """STORED AS INPUTFORMAT """,
-            f"""  '{table_detail["StorageDescriptor"]["InputFormat"]}' """,
+            f"""  '{_escape_hive_string_literal(table_detail["StorageDescriptor"]["InputFormat"])}' """,
             """OUTPUTFORMAT """,
-            f"""  '{table_detail["StorageDescriptor"]["OutputFormat"]}'""",
+            f"""  '{_escape_hive_string_literal(table_detail["StorageDescriptor"]["OutputFormat"])}'""",
             """LOCATION""",
-            f"""  '{table_detail["StorageDescriptor"]["Location"]}'""",
+            f"""  '{_escape_hive_string_literal(table_detail["StorageDescriptor"]["Location"])}'""",
             f"""TBLPROPERTIES (\n{tblproperties})""",
         ]
         sql = "\n".join(query_parts)

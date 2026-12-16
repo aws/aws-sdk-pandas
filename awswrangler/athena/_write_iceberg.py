@@ -63,7 +63,7 @@ _ATHENA_DDL_TYPE_CHARSET: re.Pattern[str] = re.compile(r"[A-Za-z0-9_<>,:() ]+")
 _BRACKET_PAIRS = {")": "(", ">": "<"}
 
 
-def _validate_athena_ddl_type(col_name: str, type_str: str) -> str:
+def _validate_athena_ddl_type(col_name: str, type_str: str, extra_chars: str = "") -> str:
     def _reject() -> None:
         raise exceptions.InvalidArgumentValue(
             f"Invalid Athena type {type_str!r} for column {col_name!r}: type strings spliced into "
@@ -72,7 +72,11 @@ def _validate_athena_ddl_type(col_name: str, type_str: str) -> str:
             "or fix the `dtype` override."
         )
 
-    if not isinstance(type_str, str) or _ATHENA_DDL_TYPE_CHARSET.fullmatch(type_str) is None:
+    charset = _ATHENA_DDL_TYPE_CHARSET
+    if extra_chars:
+        # e.g. Glue crawlers record struct field names with "-" or "."; "--" would start a SQL comment
+        charset = re.compile(rf"[A-Za-z0-9_<>,:() {re.escape(extra_chars)}]+")
+    if not isinstance(type_str, str) or charset.fullmatch(type_str) is None or "--" in type_str:
         _reject()
     stack: list[str] = []
     for char in type_str:
