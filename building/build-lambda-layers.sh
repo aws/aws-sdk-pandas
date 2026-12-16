@@ -64,3 +64,14 @@ then
     awswrangler-build-py314 \
     build-lambda-layer.sh "${VERSION}-py3.14${ARCH_SUFFIX}" "ninja-build"
 fi
+
+# Python 3.15
+if [[ $PYTHON_VERSION == "ALL" || $PYTHON_VERSION == "3.15" ]]
+then
+  docker run \
+    --volume "$DIR_NAME":/aws-sdk-pandas/ \
+    --workdir /aws-sdk-pandas/building/lambda \
+    --rm \
+    awswrangler-build-py315 \
+    build-lambda-layer.sh "${VERSION}-py3.15${ARCH_SUFFIX}" "ninja-build"
+fi
