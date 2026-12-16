@@ -1,9 +1,10 @@
-import geopandas
 import pandas as pd
 import pytest
-import shapely
 
 import awswrangler as wr
+
+geopandas = pytest.importorskip("geopandas")
+shapely = pytest.importorskip("shapely")
 
 
 @pytest.mark.skip_on_duckdb(reason="geospatial functions such as ST_Point")
