@@ -96,7 +96,7 @@ def _df_doc_generator(df: pd.DataFrame) -> Generator[dict[str, Any], None, None]
                         v = ast.literal_eval(v)  # if properties are enclosed with single quotes
                         if not isinstance(v, dict):
                             _logger.warning("could not convert string to json: %s", v)
-                    except SyntaxError as e:
+                    except (SyntaxError, ValueError, TypeError) as e:
                         _logger.warning("could not convert string to json: %s", v)
                         _logger.warning(e)
         return v
