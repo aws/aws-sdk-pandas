@@ -1116,9 +1116,10 @@ def test_create_iceberg_table_escapes_single_quotes_in_columns_comments() -> Non
         captured.append(sql)
         return "qid"
 
+    from awswrangler.athena._utils import _WorkGroupConfig
+
     df = pd.DataFrame({"id": pd.Series(dtype="int64"), "user_name": pd.Series(dtype="string")})
-    wg_config = mock.MagicMock()
-    wg_config.enforce_workgroup_location = False
+    wg_config = _WorkGroupConfig(enforced=False, s3_output=None, encryption=None, kms_key=None, managed_results=False)
 
     with mock.patch.object(_write_iceberg, "_start_query_execution", side_effect=fake_start), mock.patch.object(
         _write_iceberg, "wait_query"
@@ -1663,3 +1664,52 @@ def test_merge_datasets_overwrite_partitions_root_scope(moto_s3_client, target_k
 
     keys = moto_s3_client.list_objects_v2(Bucket="bucket", Prefix=f"{prefix}/target/")["Contents"]
     assert sorted(o["Key"] for o in keys) == sorted(f"{prefix}/target/{key}" for key in survivors)
+
+
+def _create_glue_table_for_ddl(glue, database: str, table: str, columns: list[dict[str, str]], **storage: str) -> None:
+    glue.create_database(DatabaseInput={"Name": database})
+    glue.create_table(
+        DatabaseName=database,
+        TableInput={
+            "Name": table,
+            "TableType": "EXTERNAL_TABLE",
+            "Parameters": {"EXTERNAL": "TRUE", "classification": "parquet"},
+            "PartitionKeys": [],
+            "StorageDescriptor": {
+                "Columns": columns,
+                "Location": storage.get("location", "s3://bucket/table/"),
+                "InputFormat": "org.apache.hadoop.hive.ql.io.parquet.MapredParquetInputFormat",
+                "OutputFormat": "org.apache.hadoop.hive.ql.io.parquet.MapredParquetOutputFormat",
+                "SerdeInfo": {"SerializationLibrary": "org.apache.hadoop.hive.ql.io.parquet.serde.ParquetHiveSerDe"},
+            },
+        },
+    )
+
+
+@pytest.mark.parametrize("comment", ["it's", "back\\slash", "x' ) LOCATION 's3://other/' --", "\\'"])
+def test_generate_create_query_escapes_catalog_strings(moto_glue, comment: str) -> None:
+    database = f"db_{_get_unique_suffix()}"
+    _create_glue_table_for_ddl(
+        moto_glue, database, "t", [{"Name": "c`0", "Type": "array<struct<a:int,b-c:string>>", "Comment": comment}]
+    )
+    query = wr.athena.generate_create_query(table="t", database=database)
+    escaped = comment.replace("\\", "\\\\").replace("'", "\\'")
+    assert f"  `c``0` array<struct<a:int,b-c:string>> COMMENT '{escaped}'" in query
+    assert query.count("\nLOCATION") == 1
+    assert "  's3://bucket/table/'" in query
+
+
+def test_generate_create_query_rejects_malformed_column_type(moto_glue) -> None:
+    database = f"db_{_get_unique_suffix()}"
+    _create_glue_table_for_ddl(moto_glue, database, "t", [{"Name": "c0", "Type": "int) LOCATION 's3://other/' --"}])
+    with pytest.raises(wr.exceptions.InvalidArgumentValue):
+        wr.athena.generate_create_query(table="t", database=database)
+
+
+@pytest.mark.parametrize(
+    "type_str", ["struct<_id:struct<$oid:string>>", "struct<café:int>", "struct<a.b:int,c-d:string>"]
+)
+def test_generate_create_query_accepts_crawled_glue_types(moto_glue, type_str: str) -> None:
+    database = f"db_{_get_unique_suffix()}"
+    _create_glue_table_for_ddl(moto_glue, database, "t", [{"Name": "c0", "Type": type_str}])
+    assert f"  `c0` {type_str}" in wr.athena.generate_create_query(table="t", database=database)
