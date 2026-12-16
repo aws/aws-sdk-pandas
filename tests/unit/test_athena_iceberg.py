@@ -1550,10 +1550,10 @@ def test_athena_type_to_duckdb(athena_type: str, duckdb_type: str) -> None:
     assert _athena_type_to_duckdb("col", athena_type) == duckdb_type
 
 
-def test_normalize_duckdb_catalog_type() -> None:
-    from awswrangler.athena._write_iceberg import _normalize_duckdb_catalog_type
+def test_normalize_duckdb_glue_type() -> None:
+    from awswrangler._data_types import normalize_duckdb_glue_type
 
-    assert _normalize_duckdb_catalog_type("struct<a:list<tinyint>,b:varbyte>") == "struct<a:array<int>,b:binary>"
+    assert normalize_duckdb_glue_type("struct<a:list<tinyint>,b:varbyte>") == "struct<a:array<int>,b:binary>"
 
 
 def test_delete_from_iceberg_overwrite_escapes_table() -> None:

@@ -10,7 +10,6 @@ from typing import Any, Dict, Literal, TypedDict
 
 import boto3
 import pandas as pd
-import pyarrow as pa
 
 from awswrangler import _data_types, _utils, catalog, exceptions, s3
 from awswrangler._config import apply_configs
@@ -104,54 +103,8 @@ def _escape_athena_ddl_identifier(name: Any) -> str:
     return str(name).replace("`", "``")
 
 
-_PYARROW_TO_DUCKDB_TYPES: dict[pa.DataType, str] = {
-    pa.int8(): "TINYINT",
-    pa.int16(): "SMALLINT",
-    pa.int32(): "INTEGER",
-    pa.int64(): "BIGINT",
-    pa.float32(): "REAL",
-    pa.float64(): "DOUBLE",
-    pa.bool_(): "BOOLEAN",
-    pa.string(): "VARCHAR",
-    pa.binary(): "BLOB",
-    pa.date32(): "DATE",
-}
-
-
-def _pyarrow_type_to_duckdb(data_type: pa.DataType) -> str:
-    if pa.types.is_list(data_type) or pa.types.is_large_list(data_type):
-        return f"{_pyarrow_type_to_duckdb(data_type.value_type)}[]"
-    if pa.types.is_struct(data_type):
-        fields = ", ".join(
-            f'"{_escape_athena_dml_identifier(field.name)}" {_pyarrow_type_to_duckdb(field.type)}'
-            for field in data_type
-        )
-        return f"STRUCT({fields})"
-    if pa.types.is_map(data_type):
-        return f"MAP({_pyarrow_type_to_duckdb(data_type.key_type)}, {_pyarrow_type_to_duckdb(data_type.item_type)})"
-    if pa.types.is_decimal(data_type):
-        return f"DECIMAL({data_type.precision}, {data_type.scale})"
-    if pa.types.is_timestamp(data_type):
-        return "TIMESTAMPTZ" if data_type.tz else "TIMESTAMP"
-    if data_type in _PYARROW_TO_DUCKDB_TYPES:
-        return _PYARROW_TO_DUCKDB_TYPES[data_type]
-    raise exceptions.UnsupportedType(f"Unsupported type for Athena DuckDB Iceberg tables: {data_type}")
-
-
 def _athena_type_to_duckdb(col_name: str, type_str: str) -> str:
-    """Translate an Athena (Hive) column type, e.g. ``array<struct<a:int>>``, into DuckDB syntax."""
-    return _pyarrow_type_to_duckdb(_data_types.athena2pyarrow(_validate_athena_ddl_type(col_name, type_str)))
-
-
-def _normalize_duckdb_catalog_type(type_str: str) -> str:
-    """Normalize the type names Glue records for Iceberg tables created by Athena DuckDB.
-
-    For example ``list<int>`` is ``array<int>``, ``varbyte`` is ``binary``, and ``tinyint``/``smallint`` columns
-    are recorded as ``int``.
-    """
-    type_str = re.sub(r"\blist<", "array<", type_str)
-    type_str = re.sub(r"\bvarbyte\b", "binary", type_str)
-    return re.sub(r"\b(tinyint|smallint)\b", "int", type_str)
+    return _data_types.athena2duckdb(_validate_athena_ddl_type(col_name, type_str))
 
 
 def _create_iceberg_table(
@@ -352,7 +305,7 @@ def _determine_differences(
     new_column_names = set(frame_columns_types)
 
     def comparable(type_str: str) -> str:
-        return _normalize_duckdb_catalog_type(type_str) if duckdb else type_str
+        return _data_types.normalize_duckdb_glue_type(type_str) if duckdb else type_str
 
     catalog_column_types = {col: comparable(type_str) for col, type_str in catalog_column_types.items()}
 

@@ -285,6 +285,38 @@ def pyarrow2timestream(dtype: pa.DataType) -> str:  # noqa: PLR0911
     raise exceptions.UnsupportedType(f"Unsupported Amazon Timestream measure type: {dtype}")
 
 
+_PYARROW_TO_DUCKDB_TYPES: dict[pa.DataType, str] = {
+    pa.int8(): "TINYINT",
+    pa.int16(): "SMALLINT",
+    pa.int32(): "INTEGER",
+    pa.int64(): "BIGINT",
+    pa.float32(): "REAL",
+    pa.float64(): "DOUBLE",
+    pa.bool_(): "BOOLEAN",
+    pa.string(): "VARCHAR",
+    pa.binary(): "BLOB",
+    pa.date32(): "DATE",
+}
+
+
+def pyarrow2duckdb(dtype: pa.DataType) -> str:
+    """Pyarrow to Athena DuckDB data types conversion."""
+    if pa.types.is_list(dtype) or pa.types.is_large_list(dtype):
+        return f"{pyarrow2duckdb(dtype.value_type)}[]"
+    if pa.types.is_struct(dtype):
+        fields = ", ".join('"' + field.name.replace('"', '""') + f'" {pyarrow2duckdb(field.type)}' for field in dtype)
+        return f"STRUCT({fields})"
+    if pa.types.is_map(dtype):
+        return f"MAP({pyarrow2duckdb(dtype.key_type)}, {pyarrow2duckdb(dtype.item_type)})"
+    if pa.types.is_decimal(dtype):
+        return f"DECIMAL({dtype.precision}, {dtype.scale})"
+    if pa.types.is_timestamp(dtype):
+        return "TIMESTAMPTZ" if dtype.tz else "TIMESTAMP"
+    if dtype in _PYARROW_TO_DUCKDB_TYPES:
+        return _PYARROW_TO_DUCKDB_TYPES[dtype]
+    raise exceptions.UnsupportedType(f"Unsupported type for Athena DuckDB Iceberg tables: {dtype}")
+
+
 def _split_fields(s: str) -> Iterator[str]:
     counter: int = 0
     last: int = 0
@@ -491,6 +523,22 @@ def athena2redshift(  # noqa: PLR0911
     if dtype.startswith("array") or dtype.startswith("struct"):
         return "SUPER"
     raise exceptions.UnsupportedType(f"Unsupported Redshift type: {dtype}")
+
+
+def athena2duckdb(dtype: str) -> str:
+    """Athena to Athena DuckDB data types conversion, e.g. ``array<struct<a:int>>`` to ``STRUCT("a" INTEGER)[]``."""
+    return pyarrow2duckdb(athena2pyarrow(dtype))
+
+
+def normalize_duckdb_glue_type(dtype: str) -> str:
+    """Normalize the type names Glue records for Iceberg tables created by Athena DuckDB.
+
+    For example ``list<int>`` is ``array<int>``, ``varbyte`` is ``binary``, and ``tinyint``/``smallint`` columns
+    are recorded as ``int``.
+    """
+    dtype = re.sub(r"\blist<", "array<", dtype)
+    dtype = re.sub(r"\bvarbyte\b", "binary", dtype)
+    return re.sub(r"\b(tinyint|smallint)\b", "int", dtype)
 
 
 def pyarrow2pandas_extension(  # noqa: PLR0911
