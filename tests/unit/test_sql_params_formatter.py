@@ -1,6 +1,7 @@
 import datetime as dt
 import decimal
 from dataclasses import dataclass
+from typing import Literal
 
 import pytest
 
@@ -132,6 +133,27 @@ def test_process_sql_params_double_colon_cast() -> None:
     processed_sql = _process_sql_params(sql, params)
     expected_sql = "SELECT col::text, col::timestamp FROM table WHERE id = 1 AND status = 'active'"
     assert processed_sql == expected_sql
+
+
+@pytest.mark.parametrize(
+    "sql,expected_sql,engine_type",
+    [
+        ("SELECT ':id' AS literal, :id AS value", "SELECT ':id' AS literal, 7 AS value", "presto"),
+        ("SELECT 'it''s :id', :id", "SELECT 'it''s :id', 7", "presto"),
+        (r"SELECT 'it\':id' AS literal, :id AS value", r"SELECT 'it\':id' AS literal, 7 AS value", "hive"),
+        ("SELECT ':id' AS literal, :id AS value", "SELECT ':id' AS literal, 7 AS value", "partiql"),
+        ("SELECT ':id' AS literal -- :id\nWHERE id = :id", "SELECT ':id' AS literal -- :id\nWHERE id = 7", "presto"),
+        (
+            "SELECT ':id' AS literal /* :id */ WHERE id = :id",
+            "SELECT ':id' AS literal /* :id */ WHERE id = 7",
+            "presto",
+        ),
+    ],
+)
+def test_process_sql_params_skips_literals_and_comments(
+    sql: str, expected_sql: str, engine_type: Literal["presto", "hive", "partiql"]
+) -> None:
+    assert _process_sql_params(sql, {"id": 7}, engine_type=engine_type) == expected_sql
 
 
 @pytest.mark.parametrize("engine", [_hive_engine_param, _presto_engine_param])
