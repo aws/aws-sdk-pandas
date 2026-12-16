@@ -200,7 +200,7 @@ def test_versioned(timestream_database_and_table):
             },
             (5, 6),
         ),
-        ({"Time": str(round(time.time())), "TimeUnit": "SECONDS"}, (4, 5)),
+        ({"Time": str(round(time.time())), "TimeUnit": "SECONDS"}, (4, 6)),
         ({"Time": str(round(time.time()) * 1_000), "MeasureValue": "13.1", "MeasureValueType": "DOUBLE"}, (4, 5)),
         ({"Dimensions": [{"Name": "region", "Value": "us-east-1"}]}, (4, 5)),
         ({"Dimensions": [{"Name": "region", "Value": "us-east-1"}, {"Name": "host", "Value": "linux"}]}, (5, 6)),
