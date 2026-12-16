@@ -74,8 +74,9 @@ def _validate_athena_ddl_type(col_name: str, type_str: str, extra_chars: str = "
 
     charset = _ATHENA_DDL_TYPE_CHARSET
     if extra_chars:
-        # e.g. Glue crawlers record struct field names with "-" or "."; "--" would start a SQL comment
-        charset = re.compile(rf"[A-Za-z0-9_<>,:() {re.escape(extra_chars)}]+")
+        # Glue types of crawled tables can have struct field names with "-", ".", "$" or non-ASCII letters;
+        # "--" would start a SQL comment
+        charset = re.compile(rf"[\w<>,:() {re.escape(extra_chars)}]+")
     if not isinstance(type_str, str) or charset.fullmatch(type_str) is None or "--" in type_str:
         _reject()
     stack: list[str] = []

@@ -1704,3 +1704,12 @@ def test_generate_create_query_rejects_malformed_column_type(moto_glue) -> None:
     _create_glue_table_for_ddl(moto_glue, database, "t", [{"Name": "c0", "Type": "int) LOCATION 's3://other/' --"}])
     with pytest.raises(wr.exceptions.InvalidArgumentValue):
         wr.athena.generate_create_query(table="t", database=database)
+
+
+@pytest.mark.parametrize(
+    "type_str", ["struct<_id:struct<$oid:string>>", "struct<café:int>", "struct<a.b:int,c-d:string>"]
+)
+def test_generate_create_query_accepts_crawled_glue_types(moto_glue, type_str: str) -> None:
+    database = f"db_{_get_unique_suffix()}"
+    _create_glue_table_for_ddl(moto_glue, database, "t", [{"Name": "c0", "Type": type_str}])
+    assert f"  `c0` {type_str}" in wr.athena.generate_create_query(table="t", database=database)

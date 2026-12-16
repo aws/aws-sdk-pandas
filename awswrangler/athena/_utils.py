@@ -1448,7 +1448,7 @@ def generate_create_query(
         columns_str: list[str] = []
         for column in columns_description:
             name = column["Name"]
-            column_str = f"  `{_escape_athena_ddl_identifier(name)}` {_validate_athena_ddl_type(name, column['Type'], extra_chars='.-')}"
+            column_str = f"  `{_escape_athena_ddl_identifier(name)}` {_validate_athena_ddl_type(name, column['Type'], extra_chars='.-$')}"
             if "Comment" in column:
                 column_str += f" COMMENT '{_escape_hive_string_literal(column['Comment'])}'"
             columns_str.append(column_str)
