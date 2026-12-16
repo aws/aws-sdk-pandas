@@ -39,23 +39,38 @@ def _check(sql: str, previous: dict[str, Any]) -> _cache._CacheInfo:
         ("SELECT * FROM t WHERE name = 'Bob'", "SELECT * FROM t WHERE name = 'bob'"),
         ("SELECT * FROM t WHERE city = 'New York'", "SELECT * FROM t WHERE city = 'NewYork'"),
         ("SELECT * FROM t WHERE code = 'a''B'", "SELECT * FROM t WHERE code = 'a''b'"),
+        ("SELECT a AS x FROM t", "SELECT a AS X FROM t"),
+        ("SELECT a b FROM t", "SELECT ab FROM t"),
+        ("SELECT a -- b\n, c FROM t", "SELECT a -- b, c\nFROM t"),
+        ("SELECT * FROM t", "select * from t"),
+        ("SELECT * FROM t", "SELECT *\nFROM t"),
+        ("(SELECT * FROM t)", "SELECT * FROM t"),
     ],
 )
 @pytest.mark.parametrize("statement_type", ["DML", "DDL"])
-def test_cache_does_not_match_queries_with_different_string_literals(
-    previous_sql: str, sql: str, statement_type: str
-) -> None:
+def test_cache_misses_when_query_is_not_an_exact_match(previous_sql: str, sql: str, statement_type: str) -> None:
     previous_query = _CTAS_TEMPLATE.format(previous_sql) if statement_type == "DDL" else previous_sql
     cache_info = _check(sql, _query_info(previous_query, statement_type))
     assert cache_info.has_valid_cache is False
 
 
+@pytest.mark.parametrize(
+    "previous_sql,sql",
+    [
+        ("SELECT * FROM t WHERE name = 'Bob'", "SELECT * FROM t WHERE name = 'Bob'"),
+        ("SELECT * FROM t", "SELECT * FROM t;"),
+        ("SELECT * FROM t;", "SELECT * FROM t"),
+        ("SELECT * FROM t", "\n  SELECT * FROM t ;\n"),
+        ("\nSELECT *\n  FROM t\n", "SELECT *\n  FROM t"),
+        ("WITH x AS (SELECT 1 AS a) SELECT * FROM x", "WITH x AS (SELECT 1 AS a) SELECT * FROM x"),
+        ("(SELECT 1) UNION (SELECT 2)", "(SELECT 1) UNION (SELECT 2)"),
+    ],
+)
 @pytest.mark.parametrize("statement_type", ["DML", "DDL"])
-def test_cache_matches_queries_differing_only_in_keyword_case_and_whitespace(statement_type: str) -> None:
-    previous_sql = "SELECT *\n  FROM t\n  WHERE name = 'Bob' AND city = 'New York'"
+def test_cache_hits_on_exact_match_ignoring_outer_whitespace_and_semicolon(
+    previous_sql: str, sql: str, statement_type: str
+) -> None:
     previous_query = _CTAS_TEMPLATE.format(previous_sql) if statement_type == "DDL" else previous_sql
-    cache_info = _check(
-        "select * from T where NAME = 'Bob' and city = 'New York';", _query_info(previous_query, statement_type)
-    )
+    cache_info = _check(sql, _query_info(previous_query, statement_type))
     assert cache_info.has_valid_cache is True
     assert cache_info.file_format == ("parquet" if statement_type == "DDL" else "csv")

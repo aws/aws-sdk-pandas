@@ -93,24 +93,14 @@ class _LocalMetadataCacheManager:
 
 
 def _parse_select_query_from_possible_ctas(possible_ctas: str) -> str | None:
-    """Check if `possible_ctas` is a valid parquet-generating CTAS and returns the full SELECT statement."""
-    # Match case-insensitively instead of lowercasing, so string literals in the SELECT keep their case.
+    """Check if `possible_ctas` is a valid parquet-generating CTAS and returns the full SELECT statement as written."""
     parquet_format_regex: str = r"format\s*=\s*\'parquet\'\s*"
-    is_parquet_format: Match[str] | None = re.search(
-        pattern=parquet_format_regex, string=possible_ctas, flags=re.IGNORECASE
+    if re.search(parquet_format_regex, possible_ctas, re.IGNORECASE) is None:
+        return None
+    select_statement_match: Match[str] | None = re.search(
+        r"\s+as\s+(\(*(?:select|with).*)", possible_ctas, re.DOTALL | re.IGNORECASE
     )
-    if is_parquet_format is not None:
-        unstripped_select_statement_regex: str = r"\s+as\s+\(*(select|with).*"
-        unstripped_select_statement_match: Match[str] | None = re.search(
-            unstripped_select_statement_regex, possible_ctas, re.DOTALL | re.IGNORECASE
-        )
-        if unstripped_select_statement_match is not None:
-            stripped_select_statement_match: Match[str] | None = re.search(
-                r"(select|with).*", unstripped_select_statement_match.group(0), re.DOTALL | re.IGNORECASE
-            )
-            if stripped_select_statement_match is not None:
-                return stripped_select_statement_match.group(0)
-    return None
+    return select_statement_match.group(1) if select_statement_match is not None else None
 
 
 def _compare_query_string(sql: str, other: str) -> bool:
@@ -120,22 +110,13 @@ def _compare_query_string(sql: str, other: str) -> bool:
     return sql == comparison_query
 
 
-# A single-quoted SQL string literal, where '' is an escaped quote.
-_STRING_LITERAL_REGEX = re.compile(r"('(?:[^']|'')*')")
-
-
 def _prepare_query_string_for_comparison(query_string: str) -> str:
-    """To use cached data, we need to compare queries. Returns a query string in canonical form."""
-    # for now this is a simple complete strip, but it could grow into much more sophisticated
-    # query comparison data structures
-    # Whitespace and case are only insignificant outside string literals ('Bob' and 'bob' are different values),
-    # so literals are kept verbatim. re.split with a capturing group puts the literals at the odd indices.
-    parts = _STRING_LITERAL_REGEX.split(query_string)
-    query_string = "".join(part if i % 2 else "".join(part.split()).lower() for i, part in enumerate(parts))
-    while query_string.startswith("(") and query_string.endswith(")"):
-        query_string = query_string[1:-1]
-    query_string = query_string[:-1] if query_string.endswith(";") else query_string
-    return query_string
+    """
+    To use cached data, we need to compare queries. Returns the query string to compare.
+
+    Only an exact match may reuse a result, so just the surrounding whitespace and trailing semicolon are dropped.
+    """
+    return query_string.strip().rstrip(";").rstrip()
 
 
 def _get_last_query_infos(
