@@ -1654,8 +1654,8 @@ def test_copy_serialize_to_json_super(
         con=redshift_con,
     )
 
-    # Deserialize JSON
-    df_res["text"] = df_res["text"].apply(json.loads)
+    # Deserialize JSON. Which string dtype apply() returns differs between pandas versions, so compare values
+    df_res["text"] = df_res["text"].apply(json.loads).astype(df["text"].dtype)
 
     assert_pandas_equals(df, df_res)
 
