@@ -303,6 +303,8 @@ def select_query(
     }
 
     if pyarrow_additional_kwargs and "schema" in pyarrow_additional_kwargs:
+        # copy so the caller's dict is left untouched
+        pyarrow_additional_kwargs = dict(pyarrow_additional_kwargs)
         select_kwargs["schema"] = pyarrow_additional_kwargs.pop("schema")
 
     arrow_kwargs = _data_types.pyarrow2pandas_defaults(
