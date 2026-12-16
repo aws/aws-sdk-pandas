@@ -701,3 +701,115 @@ def test_get_data_manifest_reads_all_pages() -> None:
         QueryExecutionId="query-id", QueryResultType="DATA_MANIFEST"
     )
     assert paths == ["s3://bucket/t/a", "s3://bucket/t/b"]
+
+
+def test_show_create_table_is_rejected_on_duckdb() -> None:
+    with patch.object(
+        _utils, "_get_workgroup_config", return_value=_wg_config(duckdb=True, managed=True)
+    ), pytest.raises(exceptions.InvalidArgumentValue, match="generate_create_query"):
+        wr.athena.show_create_table(table="t", database="db", workgroup="wg")
+
+
+@pytest.mark.parametrize(
+    "database,data_source,expected_sql",
+    [
+        ("db", None, """CALL glue_repair_table('"AwsDataCatalog"."db"."t''1"')"""),
+        ("`db`", "cat", """CALL glue_repair_table('"cat"."db"."t''1"')"""),
+        (None, None, """CALL glue_repair_table('"AwsDataCatalog"."default"."t''1"')"""),
+    ],
+)
+def test_repair_table_on_duckdb_calls_glue_repair_table(
+    database: str | None, data_source: str | None, expected_sql: str
+) -> None:
+    with patch.object(
+        _utils, "_get_workgroup_config", return_value=_wg_config(duckdb=True, managed=True)
+    ), patch.object(_utils, "_start_query_execution", return_value="qid") as start, patch.object(
+        _utils._executions, "wait_query", return_value={"Status": {"State": "SUCCEEDED"}}
+    ):
+        state = wr.athena.repair_table(table="t'1", database=database, data_source=data_source, workgroup="wg")
+
+    assert state == "SUCCEEDED"
+    assert start.call_args.kwargs["sql"] == expected_sql
+
+
+def test_generate_create_query_for_duckdb_view() -> None:
+    glue = MagicMock()
+    glue.get_table.return_value = {
+        "Table": {
+            "TableType": "VIRTUAL_VIEW",
+            "ViewOriginalText": "SELECT c0 FROM db.t ",
+            "Parameters": {"duckdb_view": "true", "duckdb_view_version": "1"},
+        }
+    }
+    with patch("awswrangler._utils.client", return_value=glue):
+        query = wr.athena.generate_create_query(table="v", database="db")
+    assert query == 'CREATE OR REPLACE VIEW "v" AS \nSELECT c0 FROM db.t'
+
+
+def test_describe_duckdb_table_uses_describe_columns_and_current_catalog_columns() -> None:
+    glue_table = {
+        "Table": {
+            "StorageDescriptor": {
+                "Columns": [
+                    {"Name": "a", "Type": "int", "Comment": "old a", "Parameters": {"iceberg.field.current": "false"}},
+                    {
+                        "Name": "a",
+                        "Type": "bigint",
+                        "Comment": "new a",
+                        "Parameters": {"iceberg.field.current": "true"},
+                    },
+                    {"Name": "b", "Type": "string"},
+                ]
+            },
+            "PartitionKeys": [{"Name": "p", "Type": "string", "Comment": "partition"}],
+        }
+    }
+    glue = MagicMock()
+    glue.get_table.return_value = glue_table
+    describe_rows = [["a", "BIGINT", "YES"], ["b", "VARCHAR", "YES"], ["c", "DATE", "YES"], ["p", "VARCHAR", "YES"]]
+    with patch.object(_utils._utils, "client", return_value=glue), patch.object(
+        _utils, "_start_query_execution", return_value="query-id"
+    ), patch.object(_utils._executions, "wait_query"), patch.object(
+        _utils, "_get_query_result_rows", return_value=describe_rows
+    ):
+        df = _utils._describe_duckdb_table(
+            wg_config=_wg_config(duckdb=True, managed=True),
+            table="t",
+            database="db",
+            workgroup="wg",
+            s3_output=None,
+            encryption=None,
+            kms_key=None,
+            athena_query_wait_polling_delay=0.1,
+            boto3_session=None,
+        )
+    assert df.to_dict("list") == {
+        "Column Name": ["a", "b", "c", "p"],
+        "Type": ["BIGINT", "VARCHAR", "DATE", "VARCHAR"],
+        "Partition": [False, False, False, True],
+        "Comment": ["new a", "", "", "partition"],
+    }
+
+
+@pytest.mark.parametrize("database", ["db", "`db`"])
+def test_describe_table_on_duckdb_accepts_backtick_quoted_databases(database: str) -> None:
+    with patch.object(
+        _utils, "_get_workgroup_config", return_value=_wg_config(duckdb=True, managed=True)
+    ), patch.object(_utils, "_describe_duckdb_table", return_value=pd.DataFrame()) as describe:
+        _utils.describe_table(table="t", database=database, workgroup="wg")
+    assert describe.call_args.kwargs["database"] == "db"
+
+
+@pytest.mark.parametrize("table_type", ["ICEBERG", "iceberg"])
+def test_generate_create_query_rejects_iceberg_tables(table_type: str) -> None:
+    glue_client = MagicMock()
+    glue_client.get_table.return_value = {
+        "Table": {
+            "TableType": "EXTERNAL_TABLE",
+            "StorageDescriptor": {"Columns": [{"Name": "c0", "Type": "bigint"}], "Location": "s3://bucket/t"},
+            "Parameters": {"table_type": table_type},
+        }
+    }
+    with patch.object(_utils._utils, "client", return_value=glue_client):
+        with pytest.raises(wr.exceptions.InvalidArgumentValue, match="Iceberg"):
+            wr.athena.generate_create_query(table="t", database="db")
