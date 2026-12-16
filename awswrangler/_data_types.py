@@ -636,7 +636,11 @@ def pyarrow_types_from_pandas(  # noqa: PLR0912,PLR0915
                 ) from ex
             raise
         else:
-            cols_dtypes[col] = schema.field(col).type
+            col_type = schema.field(col).type
+            # pyarrow >= 24 infers uuid.UUID objects as the arrow.uuid extension type, which the database and
+            # catalog type mappings don't support. Keep writing them as strings, as with earlier pyarrow versions.
+            is_uuid = isinstance(col_type, pa.BaseExtensionType) and col_type.extension_name == "arrow.uuid"
+            cols_dtypes[col] = pa.string() if is_uuid else col_type
 
     # Filling indexes
     indexes: list[str] = []
