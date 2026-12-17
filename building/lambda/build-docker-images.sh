@@ -51,4 +51,15 @@ then
     .
 fi
 
+# Python 3.15
+if [[ $PYTHON_VERSION == "ALL" || $PYTHON_VERSION == "3.15" ]]
+then
+  docker build \
+    --pull \
+    --tag awswrangler-build-py315 \
+    --build-arg base_image=public.ecr.aws/lambda/python:3.15 \
+    --file Dockerfile.al2023 \
+    .
+fi
+
 rm -rf pyproject.toml uv.lock
