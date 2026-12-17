@@ -71,23 +71,21 @@ def read_partiql_query(
 
     Returns
     -------
-        Result as Pandas DataFrame.
+        pandas DataFrame when ``chunked=False``. With ``chunked=True``, yields one
+        DataFrame per response page.
 
     Examples
     --------
-    Select all contents from a table
+    Iterate over pages of a parameterized query
 
     >>> import awswrangler as wr
-    >>> wr.dynamodb.read_partiql_query(
-    ...     query="SELECT * FROM my_table WHERE title=? AND year=?",
-    ...     parameters=[title, year],
+    >>> pages = wr.dynamodb.read_partiql_query(
+    ...     query="SELECT title, year FROM movies WHERE title=? AND year=?",
+    ...     parameters=["Dune", 2021],
+    ...     chunked=True,
     ... )
-
-    Select specific columns from a table
-
-    >>> wr.dynamodb.read_partiql_query(
-    ...     query="SELECT id FROM table"
-    ... )
+    >>> for page in pages:
+    ...     print(page)
     """
     _logger.debug("Reading results for PartiQL query:  '%s'", query)
     iterator: Iterator[dict[str, Any]] = execute_statement(  # type: ignore[assignment]
@@ -510,8 +508,9 @@ def read_items(  # noqa: PLR0912, PLR0915
 
     Warning
     -------
-    To avoid a potentially costly Scan operation, please make sure to pass arguments such as
-    `partition_values` or `max_items_evaluated`. Note that `filter_expression` is applied AFTER a Scan
+    Use `partition_values` or `key_condition_expression` to target specific keys.
+    DynamoDB applies `filter_expression` after reading items, so filtering a Scan does
+    not reduce the read capacity it consumes.
 
     Note
     ----
@@ -552,8 +551,11 @@ def read_items(  # noqa: PLR0912, PLR0915
     allow_full_scan
         If True, allow full table scan without any filtering. Defaults to False.
     max_items_evaluated
-        Limit the number of items evaluated in case of query or scan operations. Defaults to None (all matching items).
-        When set, `use_threads` is enforced to False.
+        Maximum items DynamoDB evaluates before filtering in each Query or Scan request.
+        Wrangler can fetch additional pages until the number of returned items reaches this
+        value or there are no more pages. The final page is returned in full, so the value
+        does not cap the total number of items evaluated or returned. Defaults to None.
+        Setting this value disables parallel scans.
     dtype_backend
         Which dtype_backend to use, e.g. whether a DataFrame should have NumPy arrays,
         nullable dtypes are used for all dtypes that have a nullable implementation when
@@ -595,7 +597,7 @@ def read_items(  # noqa: PLR0912, PLR0915
 
     Examples
     --------
-    Reading 5 random items from a table
+    Reading from a table with a per-request evaluation limit of 5
 
     >>> import awswrangler as wr
     >>> df = wr.dynamodb.read_items(table_name='my-table', max_items_evaluated=5)
