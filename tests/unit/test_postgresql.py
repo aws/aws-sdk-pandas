@@ -1,12 +1,10 @@
 import logging
-from datetime import datetime
 from decimal import Decimal
 from typing import Iterator
 
 import pg8000
 import pyarrow as pa
 import pytest
-from packaging import version
 from pg8000.dbapi import ProgrammingError
 
 import awswrangler as wr
@@ -529,22 +527,6 @@ def test_insert_ignore_duplicate_multiple_columns(postgresql_table, postgresql_c
     df7["c1"] = df7["c1"].astype("Int64")
     df7["c2"] = df7["c2"].astype("Int64")
     assert pandas_equals(df6, df7)
-
-
-@pytest.mark.skipif(version.parse(pa.__version__) > version.parse("14.0.0"), reason="Fixed in pyarrow 14+")
-def test_timestamp_overflow(postgresql_table, postgresql_con):
-    df = pd.DataFrame({"c0": [datetime.strptime("1677-01-01 00:00:00.0", "%Y-%m-%d %H:%M:%S.%f")]})
-    wr.postgresql.to_sql(df=df, con=postgresql_con, schema="public", table=postgresql_table)
-
-    with pytest.raises(pa._lib.ArrowInvalid):
-        wr.postgresql.read_sql_table(
-            con=postgresql_con, schema="public", table=postgresql_table, timestamp_as_object=False
-        )
-
-    df2 = wr.postgresql.read_sql_table(
-        con=postgresql_con, schema="public", table=postgresql_table, timestamp_as_object=True
-    )
-    assert df.c0.values[0] == df2.c0.values[0]
 
 
 def test_column_with_reserved_keyword(postgresql_table: str, postgresql_con: pg8000.Connection) -> None:

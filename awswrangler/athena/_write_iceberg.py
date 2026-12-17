@@ -63,7 +63,7 @@ _ATHENA_DDL_TYPE_CHARSET: re.Pattern[str] = re.compile(r"[A-Za-z0-9_<>,:() ]+")
 _BRACKET_PAIRS = {")": "(", ">": "<"}
 
 
-def _validate_athena_ddl_type(col_name: str, type_str: str) -> str:
+def _validate_athena_ddl_type(col_name: str, type_str: str, extra_chars: str = "") -> str:
     def _reject() -> None:
         raise exceptions.InvalidArgumentValue(
             f"Invalid Athena type {type_str!r} for column {col_name!r}: type strings spliced into "
@@ -72,7 +72,12 @@ def _validate_athena_ddl_type(col_name: str, type_str: str) -> str:
             "or fix the `dtype` override."
         )
 
-    if not isinstance(type_str, str) or _ATHENA_DDL_TYPE_CHARSET.fullmatch(type_str) is None:
+    charset = _ATHENA_DDL_TYPE_CHARSET
+    if extra_chars:
+        # Glue types of crawled tables can have struct field names with "-", ".", "$" or non-ASCII letters;
+        # "--" would start a SQL comment
+        charset = re.compile(rf"[\w<>,:() {re.escape(extra_chars)}]+")
+    if not isinstance(type_str, str) or charset.fullmatch(type_str) is None or "--" in type_str:
         _reject()
     stack: list[str] = []
     for char in type_str:
@@ -103,6 +108,10 @@ def _escape_athena_ddl_identifier(name: Any) -> str:
     return str(name).replace("`", "``")
 
 
+def _athena_type_to_duckdb(col_name: str, type_str: str) -> str:
+    return _data_types.athena2duckdb(_validate_athena_ddl_type(col_name, type_str))
+
+
 def _create_iceberg_table(
     df: pd.DataFrame,
     database: str,
@@ -125,6 +134,60 @@ def _create_iceberg_table(
         raise exceptions.InvalidArgumentValue("Must specify table location to create the table.")
 
     columns_types, _ = catalog.extract_athena_types(df=df, index=index, dtype=dtype)
+    if wg_config.duckdb:
+        create_statements = _create_duckdb_iceberg_table_sql(
+            table=table,
+            path=path,
+            columns_types=columns_types,
+            partition_cols=partition_cols,
+            additional_table_properties=additional_table_properties,
+            columns_comments=columns_comments,
+        )
+    else:
+        create_statements = [
+            _create_iceberg_table_sql(
+                table=table,
+                path=path,
+                columns_types=columns_types,
+                partition_cols=partition_cols,
+                additional_table_properties=additional_table_properties,
+                columns_comments=columns_comments,
+            )
+        ]
+    for statement_index, statement in enumerate(create_statements):
+        query_execution_id: str = _start_query_execution(
+            sql=statement,
+            workgroup=workgroup,
+            wg_config=wg_config,
+            database=database,
+            data_source=data_source,
+            s3_output=s3_output,
+            encryption=encryption,
+            kms_key=kms_key,
+            boto3_session=boto3_session,
+        )
+        try:
+            wait_query(query_execution_id=query_execution_id, boto3_session=boto3_session)
+        except exceptions.QueryFailed:
+            is_create_statement = statement_index == 0
+            if (
+                wg_config.duckdb
+                and is_create_statement
+                and catalog.does_table_exist(database=database, table=table, boto3_session=boto3_session)
+            ):
+                # Another session created the table first, its column comments are kept
+                return
+            raise
+
+
+def _create_iceberg_table_sql(
+    table: str,
+    path: str,
+    columns_types: dict[str, str],
+    partition_cols: list[str] | None,
+    additional_table_properties: dict[str, Any] | None,
+    columns_comments: dict[str, Any] | None,
+) -> str:
     cols_str: str = ", ".join(
         [
             f"`{_escape_athena_ddl_identifier(k)}` {_validate_athena_ddl_type(k, v)}"
@@ -153,25 +216,51 @@ def _create_iceberg_table(
         else ""
     )
 
-    create_sql: str = (
+    return (
         f"CREATE TABLE IF NOT EXISTS `{_escape_athena_ddl_identifier(table)}` ({cols_str}) "
         f"{partition_cols_str} "
         f"LOCATION '{_escape_athena_string_literal(path)}' "
         f"TBLPROPERTIES ('table_type' ='ICEBERG', 'format'='parquet'{table_properties_str})"
     )
 
-    query_execution_id: str = _start_query_execution(
-        sql=create_sql,
-        workgroup=workgroup,
-        wg_config=wg_config,
-        database=database,
-        data_source=data_source,
-        s3_output=s3_output,
-        encryption=encryption,
-        kms_key=kms_key,
-        boto3_session=boto3_session,
+
+def _create_duckdb_iceberg_table_sql(
+    table: str,
+    path: str,
+    columns_types: dict[str, str],
+    partition_cols: list[str] | None,
+    additional_table_properties: dict[str, Any] | None,
+    columns_comments: dict[str, Any] | None,
+) -> list[str]:
+    """Build the statements creating an Iceberg table on Athena DuckDB.
+
+    Athena DuckDB uses DuckDB column types, table options in ``WITH (...)``, and ``COMMENT ON COLUMN`` statements
+    for column comments. Athena runs one statement per query, so the table is created without ``IF NOT EXISTS``,
+    which tells the session that created the table apart from one that lost a race to create it.
+    """
+    escaped_table = _escape_athena_dml_identifier(table)
+    cols_str = ", ".join(
+        f'"{_escape_athena_dml_identifier(name)}" {_athena_type_to_duckdb(name, type_str)}'
+        for name, type_str in columns_types.items()
     )
-    wait_query(query_execution_id=query_execution_id, boto3_session=boto3_session)
+    partition_cols_str = (
+        f"PARTITIONED BY ({', '.join(_validate_partition_transform(col) for col in partition_cols)}) "
+        if partition_cols
+        else ""
+    )
+    table_options = {"type": "ICEBERG", "location": path, "format": "parquet", **(additional_table_properties or {})}
+    options_str = ", ".join(
+        f"\"{_escape_athena_dml_identifier(key)}\" = '{_escape_athena_string_literal(value)}'"
+        for key, value in table_options.items()
+    )
+    statements = [f'CREATE TABLE "{escaped_table}" ({cols_str}) {partition_cols_str}WITH ({options_str})']
+    for name, comment in (columns_comments or {}).items():
+        if comment is not None and name in columns_types:
+            statements.append(
+                f'COMMENT ON COLUMN "{escaped_table}"."{_escape_athena_dml_identifier(name)}" '
+                f"IS '{_escape_athena_string_literal(comment)}'"
+            )
+    return statements
 
 
 class _SchemaChanges(TypedDict):
@@ -189,6 +278,7 @@ def _determine_differences(
     boto3_session: boto3.Session | None,
     dtype: dict[str, str] | None,
     catalog_id: str | None,
+    duckdb: bool = False,
 ) -> tuple[_SchemaChanges, list[str]]:
     if partition_cols:
         # Remove columns using partition transform function,
@@ -219,13 +309,18 @@ def _determine_differences(
     original_column_names = set(catalog_column_types)
     new_column_names = set(frame_columns_types)
 
+    def comparable(type_str: str) -> str:
+        return _data_types.normalize_duckdb_glue_type(type_str) if duckdb else type_str
+
+    catalog_column_types = {col: comparable(type_str) for col, type_str in catalog_column_types.items()}
+
     new_columns = {col: frame_columns_types[col] for col in new_column_names - original_column_names}
     missing_columns = {col: catalog_column_types[col] for col in original_column_names - new_column_names}
 
     columns_to_change = [
         col
         for col in original_column_names.intersection(new_column_names)
-        if frame_columns_types[col] != catalog_column_types[col]
+        if comparable(frame_columns_types[col]) != catalog_column_types[col]
     ]
     modified_columns = {col: frame_columns_types[col] for col in columns_to_change}
 
@@ -251,13 +346,21 @@ def _alter_iceberg_table(
     sql_statements: list[str] = []
 
     if schema_changes["new_columns"]:
-        sql_statements += _alter_iceberg_table_add_columns_sql(
+        add_columns_sql = (
+            _alter_duckdb_iceberg_table_add_columns_sql if wg_config.duckdb else _alter_iceberg_table_add_columns_sql
+        )
+        sql_statements += add_columns_sql(
             table=table,
             columns_to_add=schema_changes["new_columns"],
         )
 
     if schema_changes["modified_columns"]:
-        sql_statements += _alter_iceberg_table_change_columns_sql(
+        change_columns_sql = (
+            _alter_duckdb_iceberg_table_change_columns_sql
+            if wg_config.duckdb
+            else _alter_iceberg_table_change_columns_sql
+        )
+        sql_statements += change_columns_sql(
             table=table,
             columns_to_change=schema_changes["modified_columns"],
         )
@@ -313,6 +416,30 @@ def _alter_iceberg_table_change_columns_sql(
         )
 
     return sql_statements
+
+
+def _alter_duckdb_iceberg_table_add_columns_sql(
+    table: str,
+    columns_to_add: dict[str, str],
+) -> list[str]:
+    escaped_table = _escape_athena_dml_identifier(table)
+    return [
+        f'ALTER TABLE "{escaped_table}" ADD COLUMN "{_escape_athena_dml_identifier(name)}" '
+        f"{_athena_type_to_duckdb(name, type_str)}"
+        for name, type_str in columns_to_add.items()
+    ]
+
+
+def _alter_duckdb_iceberg_table_change_columns_sql(
+    table: str,
+    columns_to_change: dict[str, str],
+) -> list[str]:
+    escaped_table = _escape_athena_dml_identifier(table)
+    return [
+        f'ALTER TABLE "{escaped_table}" ALTER COLUMN "{_escape_athena_dml_identifier(name)}" '
+        f"TYPE {_athena_type_to_duckdb(name, type_str)}"
+        for name, type_str in columns_to_change.items()
+    ]
 
 
 def _validate_args(
@@ -383,6 +510,7 @@ def _merge_iceberg(
     database: str,
     table: str,
     source_table: str,
+    wg_config: _WorkGroupConfig,
     merge_cols: list[str] | None = None,
     merge_condition: Literal["update", "ignore"] = "update",
     merge_match_nulls: bool = False,
@@ -441,8 +569,6 @@ def _merge_iceberg(
     None
 
     """
-    wg_config: _WorkGroupConfig = _get_workgroup_config(session=boto3_session, workgroup=workgroup)
-
     esc_database = _escape_athena_dml_identifier(database)
     esc_table = _escape_athena_dml_identifier(table)
     esc_source_table = _escape_athena_dml_identifier(source_table)
@@ -683,13 +809,19 @@ def to_iceberg(  # noqa: PLR0913, PLR0917
                 boto3_session=boto3_session,
                 dtype=dtype,
                 catalog_id=catalog_id,
+                duckdb=wg_config.duckdb,
             )
 
             # Add missing columns to the DataFrame
             if fill_missing_columns_in_df and schema_differences["missing_columns"]:
                 for col_name, col_type in schema_differences["missing_columns"].items():
-                    df[col_name] = None
-                    df[col_name] = df[col_name].astype(_data_types.athena2pandas(col_type))
+                    pandas_type = _data_types.athena2pandas(col_type)
+                    # astype(bytes) would turn the nulls into b"None"
+                    df[col_name] = pd.Series(
+                        None, index=df.index, dtype="object" if pandas_type == "bytes" else pandas_type
+                    )
+                # The filled columns only hold nulls, so their types can't be inferred from the data
+                dtype = {**schema_differences["missing_columns"], **(dtype or {})}
 
                 schema_differences["missing_columns"] = {}
 
@@ -769,6 +901,7 @@ def to_iceberg(  # noqa: PLR0913, PLR0917
             database=database,
             table=table,
             source_table=temp_table,
+            wg_config=wg_config,
             merge_cols=merge_cols,
             merge_condition=merge_condition,
             merge_match_nulls=merge_match_nulls,

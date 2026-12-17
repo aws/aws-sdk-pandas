@@ -1,7 +1,7 @@
 Install
 =======
 
-**AWS SDK for pandas** runs on Python ``3.10``, ``3.11``, ``3.12``, ``3.13``, ``3.14``, and ``3.15``
+**AWS SDK for pandas** runs on Python ``3.11``, ``3.12``, ``3.13``, ``3.14``, and ``3.15``
 and on several platforms (AWS Lambda, AWS Glue Python Shell, EMR, EC2,
 on-premises, Amazon SageMaker, local, etc).
 
@@ -92,14 +92,14 @@ Find all layers for a version of the library.
 
 .. code-block:: sh
 
-    aws ssm describe-parameters --parameter-filters "Key=Name, Option=BeginsWith, Values=/aws/service/aws-sdk-pandas/3.4.0/"
+    aws ssm describe-parameters --parameter-filters "Key=Name, Option=BeginsWith, Values=/aws/service/aws-sdk-pandas/3.19.0/"
 
 **CDK:**
 
 .. code-block:: python
 
     sdk_for_pandas_layer_arn = ssm.StringParameter.from_string_parameter_attributes(self, "MyValue",
-      parameter_name="/aws/service/aws-sdk-pandas/3.4.0/py3.10/x86_64/layer-arn"
+      parameter_name="/aws/service/aws-sdk-pandas/3.19.0/py3.13/x86_64/layer-arn"
     ).string_value
 
 Custom Layer
@@ -133,18 +133,18 @@ This option provides the ability to use semantic versions (i.e. library version)
    * - App
      - ARN
      - Description
-   * - aws-sdk-pandas-layer-py3-8
-     - arn:aws:serverlessrepo:us-east-1:336392948345:applications/aws-sdk-pandas-layer-py3-8
-     - Layer for ``Python 3.8.x`` runtimes
-   * - aws-sdk-pandas-layer-py3-9
-     - arn:aws:serverlessrepo:us-east-1:336392948345:applications/aws-sdk-pandas-layer-py3-9
-     - Layer for ``Python 3.9.x`` runtimes
-   * - aws-sdk-pandas-layer-py3-10
-     - arn:aws:serverlessrepo:us-east-1:336392948345:applications/aws-sdk-pandas-layer-py3-10
-     - Layer for ``Python 3.10.x`` runtimes
    * - aws-sdk-pandas-layer-py3-11
      - arn:aws:serverlessrepo:us-east-1:336392948345:applications/aws-sdk-pandas-layer-py3-11
      - Layer for ``Python 3.11.x`` runtimes
+   * - aws-sdk-pandas-layer-py3-12
+     - arn:aws:serverlessrepo:us-east-1:336392948345:applications/aws-sdk-pandas-layer-py3-12
+     - Layer for ``Python 3.12.x`` runtimes
+   * - aws-sdk-pandas-layer-py3-13
+     - arn:aws:serverlessrepo:us-east-1:336392948345:applications/aws-sdk-pandas-layer-py3-13
+     - Layer for ``Python 3.13.x`` runtimes
+   * - aws-sdk-pandas-layer-py3-14
+     - arn:aws:serverlessrepo:us-east-1:336392948345:applications/aws-sdk-pandas-layer-py3-14
+     - Layer for ``Python 3.14.x`` runtimes
 
 
 Here is an example of how to create and use the AWS SDK for pandas Lambda layer in your CDK app:
@@ -222,7 +222,7 @@ Go to your Glue PySpark job and create a new *Job parameters* key/value:
 
 To install a specific version, set the value for the above Job parameter as follows:
 
-* Value: ``awswrangler==3.18.0``
+* Value: ``awswrangler==3.19.0``
 
 If needed, also pin ``pandas`` and ``pyarrow`` to the versions shipped with your Glue version.
 
