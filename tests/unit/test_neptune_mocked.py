@@ -6,6 +6,8 @@ from unittest.mock import MagicMock, patch
 import pytest
 
 import awswrangler as wr
+import awswrangler.pandas as pd
+from awswrangler.neptune._client import NeptuneClient
 
 pytest.importorskip("gremlin_python")
 
@@ -45,3 +47,24 @@ def test_gremlin_client_created_outside_loop_is_recreated_inside_running_loop() 
 
     first.close.assert_called_once()
     assert [c.kwargs["call_from_event_loop"] for c in client_cls.call_args_list] == [False, True]
+
+
+def _written_gremlin(df: pd.DataFrame) -> str:
+    client = MagicMock(spec=NeptuneClient)
+    client.write_gremlin.return_value = True
+    assert wr.neptune.to_property_graph(client, df) is True
+    return client.write_gremlin.call_args.args[0]
+
+
+def test_to_property_graph_update_keeps_integer_ids_next_to_float_columns() -> None:
+    query = _written_gremlin(pd.DataFrame({"~id": [1, 2], "age": [30, 40], "score": [0.5, 1.5]}))
+    assert "V('1')" in query
+    assert "V('2')" in query
+    assert "'age',30)" in query
+    assert "1.0" not in query
+    assert "30.0" not in query
+
+
+def test_to_property_graph_vertices_keep_integer_property_values() -> None:
+    query = _written_gremlin(pd.DataFrame({"~id": ["a"], "~label": ["person"], "age": [30], "score": [0.5]}))
+    assert "'age',30)" in query
