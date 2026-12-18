@@ -889,7 +889,16 @@ def _cast_pandas_column(df: pd.DataFrame, col: str, current_type: str, desired_t
     elif desired_type == "date":
         df[col] = _cast_pandas_date(column=df[col])
     elif desired_type == "bytes":
-        df[col] = df[col].astype("string").str.encode(encoding="utf-8").replace(to_replace={pd.NA: None})
+        # Binary buffers may contain arbitrary bytes, including invalid UTF-8.
+        df[col] = (
+            df[col]
+            .astype(object)
+            .map(
+                lambda x: bytes(x) if isinstance(x, (bytes, bytearray, memoryview)) else str(x).encode("utf-8"),
+                na_action="ignore",
+            )
+            .replace(to_replace={pd.NA: None})
+        )
     elif desired_type == "decimal":
         # First cast to string
         df = _cast_pandas_column(df=df, col=col, current_type=current_type, desired_type="string")
