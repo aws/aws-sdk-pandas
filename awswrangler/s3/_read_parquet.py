@@ -374,7 +374,7 @@ def read_parquet(
     - If **chunked=True**, depending on the size of the data, one or more data frames are returned per file in the path/dataset.
       Unlike **chunked=INTEGER**, rows from different files are not mixed in the resulting data frames.
 
-    - If **chunked=INTEGER**, awswrangler iterates on the data by number of rows equal to the received INTEGER.
+    - If **chunked=INTEGER**, each batch has at most that many rows and may contain rows from multiple files.
 
     `P.S.` `chunked=True` is faster and uses less memory while `chunked=INTEGER` is more precise
     in the number of rows.
@@ -463,7 +463,8 @@ def read_parquet(
 
     Returns
     -------
-        Pandas DataFrame or a Generator in case of `chunked=True`.
+        pandas DataFrame when ``chunked=False``, or an iterator of DataFrames when ``chunked=True``
+        or ``chunked`` is a positive integer.
 
     Examples
     --------
@@ -476,6 +477,23 @@ def read_parquet(
 
     >>> import awswrangler as wr
     >>> df = wr.s3.read_parquet(path=['s3://bucket/filename0.parquet', 's3://bucket/filename1.parquet'])
+
+    Reading selected files that may not exist yet
+
+    An explicit list of keys names objects to open directly. If the files share a prefix,
+    list that prefix first and read only the candidates that are present.
+
+    >>> import awswrangler as wr
+    >>> prefix = "s3://bucket/daily/"
+    >>> candidates = [f"{prefix}2026-01-01.parquet", f"{prefix}2026-01-02.parquet"]
+    >>> existing = set(wr.s3.list_objects(prefix, suffix=".parquet"))
+    >>> paths = [path for path in candidates if path in existing]
+    >>> if paths:
+    ...     df = wr.s3.read_parquet(path=paths)
+
+    Listing requires `s3:ListBucket`. If the keys span unrelated prefixes, use
+    `wr.s3.does_object_exist` to check individual objects. An object deleted after
+    either check can still fail when read.
 
     Reading in chunks (Chunk by file)
 
@@ -621,7 +639,7 @@ def read_parquet_table(
     - If **chunked=True**, depending on the size of the data, one or more data frames are returned per file in the path/dataset.
       Unlike **chunked=INTEGER**, rows from different files will not be mixed in the resulting data frames.
 
-    - If **chunked=INTEGER**, awswrangler will iterate on the data by number of rows equal the received INTEGER.
+    - If **chunked=INTEGER**, each batch has at most that many rows and may contain rows from multiple files.
 
     `P.S.` `chunked=True` is faster and uses less memory while `chunked=INTEGER` is more precise
     in the number of rows.
@@ -692,7 +710,8 @@ def read_parquet_table(
 
     Returns
     -------
-        Pandas DataFrame or a Generator in case of `chunked=True`.
+        pandas DataFrame when ``chunked=False``, or an iterator of DataFrames when ``chunked=True``
+        or ``chunked`` is a positive integer.
 
     Examples
     --------
