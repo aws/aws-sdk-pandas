@@ -121,13 +121,8 @@ def _write_batch(
     scalar = bool(len(measure_cols) == 1 and "MeasureValues" not in common_attributes)
     time_loc = 0
     measure_cols_loc = 1 if cols_names[0] else 0
-    dimensions_cols_loc = 1 if len(measure_cols) == 1 else 1 + len(measure_cols)
-    if all(cols_names):
-        # Time and Measures are supplied in the data frame
-        dimensions_cols_loc = 1 + len(measure_cols)
-    elif all(v is None for v in cols_names[:2]):
-        # Time and Measures are supplied in common_attributes
-        dimensions_cols_loc = 0
+    # Only columns selected from the DataFrame occupy positions in each row.
+    dimensions_cols_loc = measure_cols_loc + sum(1 for col in measure_cols if col)
     time_unit = common_attributes["TimeUnit"]
 
     for row in batch:

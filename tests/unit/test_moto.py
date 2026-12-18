@@ -1254,6 +1254,26 @@ def test_timestream_write_does_not_mutate_common_attributes(moto_timestream_sess
     assert common_attributes == expected
 
 
+def test_timestream_write_multi_measure_dimensions_with_common_time(moto_timestream_session: boto3.Session) -> None:
+    captured = _capture_timestream_write_records(moto_timestream_session)
+
+    wr.timestream.write(
+        df=_timestream_df().assign(region="us-east-1", host="h1"),
+        database="sampleDB",
+        table="sampleTable",
+        measure_col=["cpu", "mem"],
+        measure_name="usage",
+        dimensions_cols=["region", "host"],
+        common_attributes={"Time": "1704067200000"},
+        boto3_session=moto_timestream_session,
+        use_threads=False,
+    )
+
+    record = captured[0]["Records"][0]
+    assert [(m["Name"], m["Value"]) for m in record["MeasureValues"]] == [("cpu", "1.0"), ("mem", "2.0")]
+    assert [(d["Name"], d["Value"]) for d in record["Dimensions"]] == [("region", "us-east-1"), ("host", "h1")]
+
+
 def test_timestream_write_common_attributes_reused_across_calls(moto_timestream_session: boto3.Session) -> None:
     captured = _capture_timestream_write_records(moto_timestream_session)
     common_attributes = {"Dimensions": [{"Name": "host", "Value": "h1", "DimensionValueType": "VARCHAR"}]}
