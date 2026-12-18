@@ -72,6 +72,16 @@ def test_athena2pandas_binary_types(dtype):
     assert athena2pandas(dtype) == "bytes"
 
 
+@pytest.mark.parametrize("dtype", ["binary", "varbinary"])
+@pytest.mark.parametrize("value", [b"\x00\xff", bytearray(b"\x00\xff"), memoryview(b"\x00\xff")])
+def test_cast_pandas_binary_preserves_buffers(dtype, value):
+    df = pd.DataFrame({"payload": [value, b"", "café", None]})
+
+    result = cast_pandas_with_athena_types(df, {"payload": dtype})
+
+    assert result["payload"].tolist() == [b"\x00\xff", b"", b"caf\xc3\xa9", None]
+
+
 @pytest.mark.parametrize(
     "dtype,expected",
     [
