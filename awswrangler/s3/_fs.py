@@ -8,7 +8,7 @@ import itertools
 import logging
 import math
 import socket
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
 from errno import ESPIPE
 from types import TracebackType
 from typing import TYPE_CHECKING, Any, BinaryIO, Iterator, cast
@@ -158,13 +158,13 @@ class _UploadProxy:
         """Close the proxy."""
         if self.closed is True:
             return []
+        self.closed = True
         if self._exec is not None:
             try:
                 for future in concurrent.futures.as_completed(self._futures):
                     self._results.append(future.result())
             finally:
                 self._exec.shutdown(wait=True)
-        self.closed = True
         return self._sort_by_part_number(parts=self._results)
 
 
@@ -437,14 +437,33 @@ class _S3ObjectBase(io.RawIOBase):
                             function_name="upload_part", s3_additional_kwargs=self._s3_additional_kwargs
                         ),
                     )
-            finally:
-                # Ensure that the buffer is cleared (even in the event of an exception) so that
-                # any partial data doesn't get written when close() is called.
-                self._buffer.seek(0)
-                self._buffer.truncate(0)
-                self._buffer.close()
-                self._buffer = io.BytesIO()
+            except BaseException:
+                self._abort_write()
+                raise
+            self._buffer.close()
+            self._buffer = io.BytesIO()
         return None
+
+    def _abort_write(self) -> None:
+        # Never let a later close() complete just the parts that succeeded.
+        self._buffer.close()
+        super().close()
+        # Wait for outstanding parts before aborting. A second worker error
+        # must not replace the error that caused this cleanup.
+        with suppress(Exception):
+            self._upload_proxy.close()
+        if self._mpu:
+            try:
+                self._client.abort_multipart_upload(
+                    Bucket=self._bucket,
+                    Key=self._key,
+                    UploadId=self._mpu["UploadId"],
+                    **get_botocore_valid_kwargs(
+                        function_name="abort_multipart_upload", s3_additional_kwargs=self._s3_additional_kwargs
+                    ),
+                )
+            except Exception:
+                _logger.warning("Failed to abort multipart upload", exc_info=True)
 
     def readable(self) -> bool:
         """Return whether this object is opened for reading."""
@@ -466,23 +485,27 @@ class _S3ObjectBase(io.RawIOBase):
             _logger.debug("Closing: %s parts", self._parts_count)
             if self._parts_count > 0:
                 self.flush(force=True)
-                parts: list[dict[str, str | int]] = self._upload_proxy.close()
-                part_info: dict[str, list[dict[str, Any]]] = {"Parts": parts}
-                _logger.debug("Running complete_multipart_upload...")
-                _utils.try_it(
-                    f=self._client.complete_multipart_upload,
-                    ex=_S3_RETRYABLE_ERRORS,
-                    base=0.5,
-                    max_num_tries=6,
-                    Bucket=self._bucket,
-                    Key=self._key,
-                    UploadId=self._mpu["UploadId"],
-                    MultipartUpload=part_info,
-                    **get_botocore_valid_kwargs(
-                        function_name="complete_multipart_upload", s3_additional_kwargs=self._s3_additional_kwargs
-                    ),
-                )
-                _logger.debug("complete_multipart_upload done!")
+                try:
+                    parts: list[dict[str, str | int]] = self._upload_proxy.close()
+                    part_info: dict[str, list[dict[str, Any]]] = {"Parts": parts}
+                    _logger.debug("Running complete_multipart_upload...")
+                    _utils.try_it(
+                        f=self._client.complete_multipart_upload,
+                        ex=_S3_RETRYABLE_ERRORS,
+                        base=0.5,
+                        max_num_tries=6,
+                        Bucket=self._bucket,
+                        Key=self._key,
+                        UploadId=self._mpu["UploadId"],
+                        MultipartUpload=part_info,
+                        **get_botocore_valid_kwargs(
+                            function_name="complete_multipart_upload", s3_additional_kwargs=self._s3_additional_kwargs
+                        ),
+                    )
+                    _logger.debug("complete_multipart_upload done!")
+                except BaseException:
+                    self._abort_write()
+                    raise
             elif self._buffer.tell() > 0:
                 _logger.debug("put_object")
                 _utils.try_it(

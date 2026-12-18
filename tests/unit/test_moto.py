@@ -376,6 +376,74 @@ def test_download_fileobj(moto_s3_client: "S3Client", tmp_path: str) -> None:
     assert local_file.read_bytes() == content
 
 
+@pytest.mark.parametrize("use_threads", [False, 2])
+@pytest.mark.parametrize("second_size", [4, wr.s3._fs._MIN_WRITE_BLOCK], ids=["on_close", "on_write"])
+def test_multipart_write_failed_part_preserves_object(moto_s3_client: "S3Client", use_threads, second_size) -> None:
+    client = moto_s3_client
+    client.put_object(Bucket="bucket", Key="data", Body=b"original")
+    upload_part = client.upload_part
+
+    def fail_second_part(**kwargs):
+        if kwargs["PartNumber"] == 2:
+            raise RuntimeError("failed part")
+        return upload_part(**kwargs)
+
+    with patch.object(client, "upload_part", side_effect=fail_second_part):
+        with pytest.raises(RuntimeError, match="failed part"):
+            with wr.s3._fs.open_s3_object("s3://bucket/data", s3_client=client, use_threads=use_threads) as f:
+                f.write(b"a" * wr.s3._fs._MIN_WRITE_BLOCK)
+                f.write(b"b" * second_size)
+
+    assert client.get_object(Bucket="bucket", Key="data")["Body"].read() == b"original"
+    assert not client.list_multipart_uploads(Bucket="bucket").get("Uploads")
+    assert f.closed
+
+
+def test_multipart_write_failed_creation_does_not_retry_on_close() -> None:
+    client = mock.MagicMock()
+    client.create_multipart_upload.side_effect = RuntimeError("failed creation")
+    with pytest.raises(RuntimeError, match="failed creation"):
+        with wr.s3._fs.open_s3_object("s3://bucket/data", s3_client=client) as f:
+            f.write(b"a" * wr.s3._fs._MIN_WRITE_BLOCK)
+
+    assert f.closed
+    client.create_multipart_upload.assert_called_once()
+    client.abort_multipart_upload.assert_not_called()
+    client.put_object.assert_not_called()
+
+
+def test_multipart_write_completion_error_survives_failed_abort() -> None:
+    client = mock.MagicMock()
+    client.create_multipart_upload.return_value = {"UploadId": "upload-id"}
+    client.upload_part.return_value = {"ETag": "part-tag"}
+    client.complete_multipart_upload.side_effect = RuntimeError("failed completion")
+    client.abort_multipart_upload.side_effect = RuntimeError("failed cleanup")
+    with pytest.raises(RuntimeError, match="failed completion"):
+        with wr.s3._fs.open_s3_object(
+            "s3://bucket/data",
+            s3_client=client,
+            s3_additional_kwargs={"RequestPayer": "requester", "ContentType": "text/plain"},
+        ) as f:
+            f.write(b"a" * wr.s3._fs._MIN_WRITE_BLOCK)
+
+    f.close()
+    assert f.closed
+    client.complete_multipart_upload.assert_called_once()
+    client.abort_multipart_upload.assert_called_once_with(
+        Bucket="bucket", Key="data", UploadId="upload-id", RequestPayer="requester"
+    )
+
+
+@pytest.mark.parametrize("use_threads", [False, 2])
+def test_multipart_write_commits_final_buffer(moto_s3_client: "S3Client", use_threads) -> None:
+    part = b"a" * wr.s3._fs._MIN_WRITE_BLOCK
+    with wr.s3._fs.open_s3_object("s3://bucket/data", s3_client=moto_s3_client, use_threads=use_threads) as f:
+        f.write(part)
+        f.write(b"tail")
+
+    assert moto_s3_client.get_object(Bucket="bucket", Key="data")["Body"].read() == part + b"tail"
+
+
 def test_upload_download_path(moto_s3_client: "S3Client", tmp_path) -> None:
     path = "s3://bucket/foo.tmp"
     src = tmp_path / "src.tmp"
