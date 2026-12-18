@@ -11,8 +11,10 @@ import pandas as pd
 
 from awswrangler import exceptions, typing
 from awswrangler._distributed import engine
-from awswrangler._utils import client
+from awswrangler._utils import client, parse_path
 from awswrangler.s3._delete import delete_objects
+from awswrangler.s3._fs import get_botocore_valid_kwargs
+from awswrangler.s3._list import _list_objects_paginate, _prefix_cleanup
 from awswrangler.s3._write_concurrent import _WriteProxy
 
 _logger: logging.Logger = logging.getLogger(__name__)
@@ -78,6 +80,30 @@ def _get_subgroup_prefix(keys: tuple[str, None], partition_cols: list[str], path
     return f"{path_root}{subdir}/"
 
 
+def _dataset_delete_path(
+    prefix: str, boto3_session: boto3.Session | None, s3_additional_kwargs: dict[str, Any] | None
+) -> str | list[str]:
+    # Dataset paths are literal even when a generated partition contains
+    # shell metacharacters. Explicit keys bypass delete_objects' glob parser.
+    if _prefix_cleanup(prefix) == prefix:
+        return prefix
+    bucket, key_prefix = parse_path(prefix)
+    pages = _list_objects_paginate(
+        bucket=bucket,
+        pattern=key_prefix,
+        prefix=key_prefix,
+        s3_client=client(service_name="s3", session=boto3_session),
+        delimiter=None,
+        s3_additional_kwargs=s3_additional_kwargs,
+        suffix=None,
+        ignore_suffix=None,
+        last_modified_begin=None,
+        last_modified_end=None,
+        ignore_empty=False,
+    )
+    return [key for page in pages for key in page]
+
+
 def _delete_objects(
     keys: tuple[str, None],
     path_root: str,
@@ -91,11 +117,18 @@ def _delete_objects(
     keys = (keys,) if not isinstance(keys, tuple) else keys
     prefix = _get_subgroup_prefix(keys, partition_cols, path_root)
     if mode == "overwrite_partitions":
+        # A write option must not change the listing bounds or target keys.
+        options = func_kwargs.get("s3_additional_kwargs")
+        request = None
+        if options:
+            request = get_botocore_valid_kwargs(function_name="delete_objects", s3_additional_kwargs=options)
+            request.pop("Bucket", None)
+            request.pop("Delete", None)
         delete_objects(
-            path=prefix,
+            path=_dataset_delete_path(prefix, boto3_session, request),
             use_threads=use_threads,
             boto3_session=boto3_session,
-            s3_additional_kwargs=func_kwargs.get("s3_additional_kwargs"),
+            s3_additional_kwargs=request,
         )
     return prefix
 
@@ -218,7 +251,11 @@ def _to_dataset(
             f"{mode} is a invalid mode, please use append, overwrite or overwrite_partitions."
         )
     if (mode == "overwrite") or ((mode == "overwrite_partitions") and (not partition_cols)):
-        delete_objects(path=path_root, use_threads=use_threads, boto3_session=boto3_session)
+        delete_objects(
+            path=_dataset_delete_path(path_root, boto3_session, None),
+            use_threads=use_threads,
+            boto3_session=boto3_session,
+        )
 
     # Writing
     partitions_values: dict[str, list[str]] = {}
