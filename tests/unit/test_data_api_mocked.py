@@ -27,3 +27,21 @@ def test_rds_to_sql_binds_columns_with_spaces_and_hyphens() -> None:
         {"stringValue": "Ada"},
         {"stringValue": "Lovelace"},
     ]
+
+
+def test_rds_to_sql_keeps_integers_next_to_float_columns() -> None:
+    con = MagicMock(spec=RdsDataApi)
+    con.execute.return_value = pd.DataFrame({"TABLE_NAME": ["t"]})  # table exists, so no CREATE TABLE path
+
+    wr.data_api.rds.to_sql(
+        df=pd.DataFrame({"id": [9007199254740993, 2], "price": [1.5, 2.25]}),
+        con=con,
+        table="t",
+        database="db",
+    )
+
+    parameter_sets = con.batch_execute.call_args.kwargs["parameter_sets"]
+    assert [[parameter["value"] for parameter in parameters] for parameters in parameter_sets] == [
+        [{"longValue": 9007199254740993}, {"doubleValue": 1.5}],
+        [{"longValue": 2}, {"doubleValue": 2.25}],
+    ]

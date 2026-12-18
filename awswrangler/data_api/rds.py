@@ -407,8 +407,11 @@ def _generate_parameters(columns: list[str], values: list[Any]) -> list[dict[str
 def _generate_parameter_sets(df: pd.DataFrame, parameter_names: list[str]) -> list[list[dict[str, Any]]]:
     parameter_sets = []
 
-    for values in df.values.tolist():
-        parameter_sets.append(_generate_parameters(parameter_names, values))
+    # Convert each column on its own: df.values would cast int columns to
+    # float when the frame also has float columns.
+    columns = [df.iloc[:, i].tolist() for i in range(df.shape[1])]
+    for values in zip(*columns):
+        parameter_sets.append(_generate_parameters(parameter_names, list(values)))
 
     return parameter_sets
 
