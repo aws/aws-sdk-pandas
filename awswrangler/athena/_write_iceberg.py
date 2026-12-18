@@ -490,6 +490,57 @@ def _extract_column_from_partition_transform(col: str) -> str:
     return col
 
 
+_ICEBERG_TIME_TRANSFORMS = {"year", "month", "day", "hour"}
+_INTEGER_TYPES = {"tinyint", "smallint", "int", "integer", "bigint"}
+
+
+def _parse_partition_transform(col: str) -> tuple[str | None, list[str], str]:
+    """Split a partition column into (transform, literal args, source column).
+
+    'ts' returns (None, [], 'ts'), 'day(ts)' returns ('day', [], 'ts') and
+    'truncate(10, name)' returns ('truncate', ['10'], 'name').
+    """
+    match = re.match(r"^\s*([A-Za-z_]+)\s*\((.*)\)\s*$", col)
+    if not match:
+        return None, [], col
+    args = [arg.strip() for arg in match.group(2).split(",")]
+    return match.group(1).lower(), args[:-1], args[-1]
+
+
+def _partition_transform_to_sql(col: str, alias: str | None, column_types: dict[str, str] | None = None) -> str:
+    """Render an Iceberg partition transform as an Athena SQL expression with the same value.
+
+    Iceberg transforms are not the SQL functions of the same name: Iceberg ``day(ts)`` is the
+    whole date, while SQL ``day(ts)`` is the day of the month. Comparing SQL ``day()`` values would
+    match 2020-01-03 with 2020-02-03, so each transform is mapped to an expression that keeps
+    Iceberg's meaning.
+    """
+    transform, args, source_col = _parse_partition_transform(col)
+    ref = f'"{_escape_athena_dml_identifier(source_col)}"'
+    if alias:
+        ref = f"{alias}.{ref}"
+    if transform is None:
+        return ref
+    if transform in _ICEBERG_TIME_TRANSFORMS and not args:
+        return f"date_trunc('{transform}', {ref})"
+    if transform == "truncate" and len(args) == 1 and args[0].isdigit() and int(args[0]) > 0:
+        width = int(args[0])
+        col_type = ((column_types or {}).get(source_col) or "").lower()
+        if col_type in _INTEGER_TYPES:
+            # Iceberg truncates integers toward negative infinity: v - (((v % W) + W) % W)
+            return f"({ref} - ((({ref} % {width}) + {width}) % {width}))"
+        if col_type == "string" or col_type.startswith(("varchar", "char")):
+            return f"substr({ref}, 1, {width})"
+        raise exceptions.InvalidArgumentValue(
+            f"Partition transform '{col}' is not supported with mode='overwrite_partitions' "
+            f"for column type '{col_type or 'unknown'}'. Supported types: integer and string."
+        )
+    raise exceptions.InvalidArgumentValue(
+        f"Partition transform '{col}' is not supported with mode='overwrite_partitions'. "
+        "Supported transforms: year, month, day, hour and truncate (integer and string columns)."
+    )
+
+
 def _build_order_by_clause(partition_cols: list[str] | None) -> str:
     """Build an ORDER BY clause from partition columns.
 
@@ -967,6 +1018,8 @@ def delete_from_iceberg_table(
         Table name.
     merge_cols
         List of columns to be used to determine which rows of the Iceberg table should be deleted.
+        Iceberg partition transforms ``year``, ``month``, ``day``, ``hour`` and ``truncate``
+        (e.g. ``day(ts)``) are also accepted and are compared using Iceberg's transform semantics.
 
         `MERGE INTO <https://docs.aws.amazon.com/athena/latest/ug/merge-into-statement.html>`_
     temp_path
@@ -1035,7 +1088,25 @@ def delete_from_iceberg_table(
     if not catalog.does_table_exist(database=database, table=table, boto3_session=boto3_session, catalog_id=catalog_id):
         raise exceptions.InvalidTable(f"Table {table} does not exist in database {database}.")
 
-    df = df[merge_cols].drop_duplicates(ignore_index=True)
+    parsed_cols = [_parse_partition_transform(col) for col in merge_cols]
+    has_transforms = any(transform is not None for transform, _, _ in parsed_cols)
+    column_types: dict[str, str] | None = None
+    if any(transform == "truncate" for transform, _, _ in parsed_cols):
+        column_types = catalog.get_table_types(
+            database=database, table=table, boto3_session=boto3_session, catalog_id=catalog_id
+        )
+    if has_transforms:
+        # Fail on unsupported transforms before anything is written to S3
+        for col in merge_cols:
+            _partition_transform_to_sql(col, alias="target", column_types=column_types)
+
+    source_cols = list(dict.fromkeys(source_col for _, _, source_col in parsed_cols))
+    missing_cols = [col for col in source_cols if col not in df.columns]
+    if missing_cols:
+        raise exceptions.InvalidArgumentValue(
+            f"Columns {missing_cols} referenced by merge_cols are not in the DataFrame."
+        )
+    df = df[source_cols].drop_duplicates(ignore_index=True)
 
     try:
         # Create temporary external table, write the results
@@ -1055,11 +1126,25 @@ def delete_from_iceberg_table(
         esc_database = _escape_athena_dml_identifier(database)
         esc_table = _escape_athena_dml_identifier(table)
         esc_temp_table = _escape_athena_dml_identifier(temp_table)
-        esc_merge_cols = [_escape_athena_dml_identifier(x) for x in merge_cols]
+        if has_transforms:
+            # Compare transformed values, and deduplicate them so each target row matches one source row
+            source_exprs = [
+                f'{_partition_transform_to_sql(col, alias=None, column_types=column_types)} AS "p{i}"'
+                for i, col in enumerate(merge_cols)
+            ]
+            source_sql = f'(SELECT DISTINCT {", ".join(source_exprs)} FROM "{esc_database}"."{esc_temp_table}")'
+            on_clause = " AND ".join(
+                f'{_partition_transform_to_sql(col, alias="target", column_types=column_types)} = source."p{i}"'
+                for i, col in enumerate(merge_cols)
+            )
+        else:
+            esc_merge_cols = [_escape_athena_dml_identifier(x) for x in merge_cols]
+            source_sql = f'"{esc_database}"."{esc_temp_table}"'
+            on_clause = " AND ".join([f'target."{x}" = source."{x}"' for x in esc_merge_cols])
         sql_statement = f"""
             MERGE INTO "{esc_database}"."{esc_table}" target
-            USING "{esc_database}"."{esc_temp_table}" source
-            ON {" AND ".join([f'target."{x}" = source."{x}"' for x in esc_merge_cols])}
+            USING {source_sql} source
+            ON {on_clause}
             WHEN MATCHED THEN
                 DELETE
         """
