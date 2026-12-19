@@ -448,7 +448,9 @@ def test_failing_catalog(path, glue_table, use_threads):
 
 @pytest.mark.parametrize("use_threads", [True, False])
 @pytest.mark.parametrize("concurrent_partitioning", [True, False])
-@pytest.mark.parametrize("compression", ["gzip", "bz2", None])
+@pytest.mark.parametrize(
+    "compression", ["gzip", pytest.param("bz2", marks=pytest.mark.skip_on_duckdb(reason="bzip2 compression")), None]
+)
 def test_csv_compressed(
     path, glue_table, glue_database, use_threads, concurrent_partitioning, compression, athena_workgroup
 ):
