@@ -1,10 +1,13 @@
-import geopandas
 import pandas as pd
-import shapely
+import pytest
 
 import awswrangler as wr
 
+geopandas = pytest.importorskip("geopandas")
+shapely = pytest.importorskip("shapely")
 
+
+@pytest.mark.skip_on_duckdb(reason="geospatial functions such as ST_Point")
 def test_athena_geospatial(path, glue_table, glue_database, athena_workgroup):
     df = wr.athena.read_sql_query(
         """

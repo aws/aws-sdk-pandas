@@ -2,609 +2,609 @@
 AWS Lambda Managed Layers
 ==========================
 
-Version 3.18.0
+Version 3.19.0
 ^^^^^^^^^^^^^^
 
 +----------------+--------+-------+------------------------------------------------------------------------------------+
 | AWS Region     | Python | Arch  | Layer Arn                                                                          |
 +================+========+=======+====================================================================================+
-| af-south-1     | 3.10   | x86_64| arn:aws:lambda:af-south-1:336392948345:layer:AWSSDKPandas-Python310:38             |
+| af-south-1     | 3.11   | x86_64| arn:aws:lambda:af-south-1:336392948345:layer:AWSSDKPandas-Python311:36             |
 +----------------+--------+-------+------------------------------------------------------------------------------------+
-| af-south-1     | 3.10   | arm64 | arn:aws:lambda:af-south-1:336392948345:layer:AWSSDKPandas-Python310-Arm64:38       |
+| af-south-1     | 3.11   | arm64 | arn:aws:lambda:af-south-1:336392948345:layer:AWSSDKPandas-Python311-Arm64:36       |
 +----------------+--------+-------+------------------------------------------------------------------------------------+
-| af-south-1     | 3.11   | x86_64| arn:aws:lambda:af-south-1:336392948345:layer:AWSSDKPandas-Python311:35             |
+| af-south-1     | 3.12   | x86_64| arn:aws:lambda:af-south-1:336392948345:layer:AWSSDKPandas-Python312:32             |
 +----------------+--------+-------+------------------------------------------------------------------------------------+
-| af-south-1     | 3.11   | arm64 | arn:aws:lambda:af-south-1:336392948345:layer:AWSSDKPandas-Python311-Arm64:35       |
+| af-south-1     | 3.12   | arm64 | arn:aws:lambda:af-south-1:336392948345:layer:AWSSDKPandas-Python312-Arm64:32       |
 +----------------+--------+-------+------------------------------------------------------------------------------------+
-| af-south-1     | 3.12   | x86_64| arn:aws:lambda:af-south-1:336392948345:layer:AWSSDKPandas-Python312:31             |
+| af-south-1     | 3.13   | x86_64| arn:aws:lambda:af-south-1:336392948345:layer:AWSSDKPandas-Python313:17             |
 +----------------+--------+-------+------------------------------------------------------------------------------------+
-| af-south-1     | 3.12   | arm64 | arn:aws:lambda:af-south-1:336392948345:layer:AWSSDKPandas-Python312-Arm64:31       |
+| af-south-1     | 3.13   | arm64 | arn:aws:lambda:af-south-1:336392948345:layer:AWSSDKPandas-Python313-Arm64:17       |
 +----------------+--------+-------+------------------------------------------------------------------------------------+
-| af-south-1     | 3.13   | x86_64| arn:aws:lambda:af-south-1:336392948345:layer:AWSSDKPandas-Python313:16             |
+| af-south-1     | 3.14   | x86_64| arn:aws:lambda:af-south-1:336392948345:layer:AWSSDKPandas-Python314:12             |
 +----------------+--------+-------+------------------------------------------------------------------------------------+
-| af-south-1     | 3.13   | arm64 | arn:aws:lambda:af-south-1:336392948345:layer:AWSSDKPandas-Python313-Arm64:16       |
+| af-south-1     | 3.14   | arm64 | arn:aws:lambda:af-south-1:336392948345:layer:AWSSDKPandas-Python314-Arm64:12       |
 +----------------+--------+-------+------------------------------------------------------------------------------------+
-| af-south-1     | 3.14   | x86_64| arn:aws:lambda:af-south-1:336392948345:layer:AWSSDKPandas-Python314:11             |
+| af-south-1     | 3.15   | x86_64| arn:aws:lambda:af-south-1:336392948345:layer:AWSSDKPandas-Python315:1              |
 +----------------+--------+-------+------------------------------------------------------------------------------------+
-| af-south-1     | 3.14   | arm64 | arn:aws:lambda:af-south-1:336392948345:layer:AWSSDKPandas-Python314-Arm64:11       |
+| af-south-1     | 3.15   | arm64 | arn:aws:lambda:af-south-1:336392948345:layer:AWSSDKPandas-Python315-Arm64:1        |
 +----------------+--------+-------+------------------------------------------------------------------------------------+
-| ap-northeast-1 | 3.10   | x86_64| arn:aws:lambda:ap-northeast-1:336392948345:layer:AWSSDKPandas-Python310:39         |
+| ap-northeast-1 | 3.11   | x86_64| arn:aws:lambda:ap-northeast-1:336392948345:layer:AWSSDKPandas-Python311:37         |
 +----------------+--------+-------+------------------------------------------------------------------------------------+
-| ap-northeast-1 | 3.10   | arm64 | arn:aws:lambda:ap-northeast-1:336392948345:layer:AWSSDKPandas-Python310-Arm64:39   |
+| ap-northeast-1 | 3.11   | arm64 | arn:aws:lambda:ap-northeast-1:336392948345:layer:AWSSDKPandas-Python311-Arm64:37   |
 +----------------+--------+-------+------------------------------------------------------------------------------------+
-| ap-northeast-1 | 3.11   | x86_64| arn:aws:lambda:ap-northeast-1:336392948345:layer:AWSSDKPandas-Python311:36         |
+| ap-northeast-1 | 3.12   | x86_64| arn:aws:lambda:ap-northeast-1:336392948345:layer:AWSSDKPandas-Python312:33         |
 +----------------+--------+-------+------------------------------------------------------------------------------------+
-| ap-northeast-1 | 3.11   | arm64 | arn:aws:lambda:ap-northeast-1:336392948345:layer:AWSSDKPandas-Python311-Arm64:36   |
+| ap-northeast-1 | 3.12   | arm64 | arn:aws:lambda:ap-northeast-1:336392948345:layer:AWSSDKPandas-Python312-Arm64:33   |
 +----------------+--------+-------+------------------------------------------------------------------------------------+
-| ap-northeast-1 | 3.12   | x86_64| arn:aws:lambda:ap-northeast-1:336392948345:layer:AWSSDKPandas-Python312:32         |
+| ap-northeast-1 | 3.13   | x86_64| arn:aws:lambda:ap-northeast-1:336392948345:layer:AWSSDKPandas-Python313:18         |
 +----------------+--------+-------+------------------------------------------------------------------------------------+
-| ap-northeast-1 | 3.12   | arm64 | arn:aws:lambda:ap-northeast-1:336392948345:layer:AWSSDKPandas-Python312-Arm64:32   |
+| ap-northeast-1 | 3.13   | arm64 | arn:aws:lambda:ap-northeast-1:336392948345:layer:AWSSDKPandas-Python313-Arm64:18   |
 +----------------+--------+-------+------------------------------------------------------------------------------------+
-| ap-northeast-1 | 3.13   | x86_64| arn:aws:lambda:ap-northeast-1:336392948345:layer:AWSSDKPandas-Python313:17         |
+| ap-northeast-1 | 3.14   | x86_64| arn:aws:lambda:ap-northeast-1:336392948345:layer:AWSSDKPandas-Python314:13         |
 +----------------+--------+-------+------------------------------------------------------------------------------------+
-| ap-northeast-1 | 3.13   | arm64 | arn:aws:lambda:ap-northeast-1:336392948345:layer:AWSSDKPandas-Python313-Arm64:17   |
+| ap-northeast-1 | 3.14   | arm64 | arn:aws:lambda:ap-northeast-1:336392948345:layer:AWSSDKPandas-Python314-Arm64:13   |
 +----------------+--------+-------+------------------------------------------------------------------------------------+
-| ap-northeast-1 | 3.14   | x86_64| arn:aws:lambda:ap-northeast-1:336392948345:layer:AWSSDKPandas-Python314:12         |
+| ap-northeast-1 | 3.15   | x86_64| arn:aws:lambda:ap-northeast-1:336392948345:layer:AWSSDKPandas-Python315:1          |
 +----------------+--------+-------+------------------------------------------------------------------------------------+
-| ap-northeast-1 | 3.14   | arm64 | arn:aws:lambda:ap-northeast-1:336392948345:layer:AWSSDKPandas-Python314-Arm64:12   |
+| ap-northeast-1 | 3.15   | arm64 | arn:aws:lambda:ap-northeast-1:336392948345:layer:AWSSDKPandas-Python315-Arm64:1    |
 +----------------+--------+-------+------------------------------------------------------------------------------------+
-| ap-northeast-2 | 3.10   | x86_64| arn:aws:lambda:ap-northeast-2:336392948345:layer:AWSSDKPandas-Python310:39         |
+| ap-northeast-2 | 3.11   | x86_64| arn:aws:lambda:ap-northeast-2:336392948345:layer:AWSSDKPandas-Python311:37         |
 +----------------+--------+-------+------------------------------------------------------------------------------------+
-| ap-northeast-2 | 3.10   | arm64 | arn:aws:lambda:ap-northeast-2:336392948345:layer:AWSSDKPandas-Python310-Arm64:39   |
+| ap-northeast-2 | 3.11   | arm64 | arn:aws:lambda:ap-northeast-2:336392948345:layer:AWSSDKPandas-Python311-Arm64:37   |
 +----------------+--------+-------+------------------------------------------------------------------------------------+
-| ap-northeast-2 | 3.11   | x86_64| arn:aws:lambda:ap-northeast-2:336392948345:layer:AWSSDKPandas-Python311:36         |
+| ap-northeast-2 | 3.12   | x86_64| arn:aws:lambda:ap-northeast-2:336392948345:layer:AWSSDKPandas-Python312:33         |
 +----------------+--------+-------+------------------------------------------------------------------------------------+
-| ap-northeast-2 | 3.11   | arm64 | arn:aws:lambda:ap-northeast-2:336392948345:layer:AWSSDKPandas-Python311-Arm64:36   |
+| ap-northeast-2 | 3.12   | arm64 | arn:aws:lambda:ap-northeast-2:336392948345:layer:AWSSDKPandas-Python312-Arm64:33   |
 +----------------+--------+-------+------------------------------------------------------------------------------------+
-| ap-northeast-2 | 3.12   | x86_64| arn:aws:lambda:ap-northeast-2:336392948345:layer:AWSSDKPandas-Python312:32         |
+| ap-northeast-2 | 3.13   | x86_64| arn:aws:lambda:ap-northeast-2:336392948345:layer:AWSSDKPandas-Python313:18         |
 +----------------+--------+-------+------------------------------------------------------------------------------------+
-| ap-northeast-2 | 3.12   | arm64 | arn:aws:lambda:ap-northeast-2:336392948345:layer:AWSSDKPandas-Python312-Arm64:32   |
+| ap-northeast-2 | 3.13   | arm64 | arn:aws:lambda:ap-northeast-2:336392948345:layer:AWSSDKPandas-Python313-Arm64:18   |
 +----------------+--------+-------+------------------------------------------------------------------------------------+
-| ap-northeast-2 | 3.13   | x86_64| arn:aws:lambda:ap-northeast-2:336392948345:layer:AWSSDKPandas-Python313:17         |
+| ap-northeast-2 | 3.14   | x86_64| arn:aws:lambda:ap-northeast-2:336392948345:layer:AWSSDKPandas-Python314:13         |
 +----------------+--------+-------+------------------------------------------------------------------------------------+
-| ap-northeast-2 | 3.13   | arm64 | arn:aws:lambda:ap-northeast-2:336392948345:layer:AWSSDKPandas-Python313-Arm64:17   |
+| ap-northeast-2 | 3.14   | arm64 | arn:aws:lambda:ap-northeast-2:336392948345:layer:AWSSDKPandas-Python314-Arm64:13   |
 +----------------+--------+-------+------------------------------------------------------------------------------------+
-| ap-northeast-2 | 3.14   | x86_64| arn:aws:lambda:ap-northeast-2:336392948345:layer:AWSSDKPandas-Python314:12         |
+| ap-northeast-2 | 3.15   | x86_64| arn:aws:lambda:ap-northeast-2:336392948345:layer:AWSSDKPandas-Python315:1          |
 +----------------+--------+-------+------------------------------------------------------------------------------------+
-| ap-northeast-2 | 3.14   | arm64 | arn:aws:lambda:ap-northeast-2:336392948345:layer:AWSSDKPandas-Python314-Arm64:12   |
+| ap-northeast-2 | 3.15   | arm64 | arn:aws:lambda:ap-northeast-2:336392948345:layer:AWSSDKPandas-Python315-Arm64:1    |
 +----------------+--------+-------+------------------------------------------------------------------------------------+
-| ap-northeast-3 | 3.10   | x86_64| arn:aws:lambda:ap-northeast-3:336392948345:layer:AWSSDKPandas-Python310:39         |
+| ap-northeast-3 | 3.11   | x86_64| arn:aws:lambda:ap-northeast-3:336392948345:layer:AWSSDKPandas-Python311:37         |
 +----------------+--------+-------+------------------------------------------------------------------------------------+
-| ap-northeast-3 | 3.10   | arm64 | arn:aws:lambda:ap-northeast-3:336392948345:layer:AWSSDKPandas-Python310-Arm64:39   |
+| ap-northeast-3 | 3.11   | arm64 | arn:aws:lambda:ap-northeast-3:336392948345:layer:AWSSDKPandas-Python311-Arm64:37   |
 +----------------+--------+-------+------------------------------------------------------------------------------------+
-| ap-northeast-3 | 3.11   | x86_64| arn:aws:lambda:ap-northeast-3:336392948345:layer:AWSSDKPandas-Python311:36         |
+| ap-northeast-3 | 3.12   | x86_64| arn:aws:lambda:ap-northeast-3:336392948345:layer:AWSSDKPandas-Python312:33         |
 +----------------+--------+-------+------------------------------------------------------------------------------------+
-| ap-northeast-3 | 3.11   | arm64 | arn:aws:lambda:ap-northeast-3:336392948345:layer:AWSSDKPandas-Python311-Arm64:36   |
+| ap-northeast-3 | 3.12   | arm64 | arn:aws:lambda:ap-northeast-3:336392948345:layer:AWSSDKPandas-Python312-Arm64:33   |
 +----------------+--------+-------+------------------------------------------------------------------------------------+
-| ap-northeast-3 | 3.12   | x86_64| arn:aws:lambda:ap-northeast-3:336392948345:layer:AWSSDKPandas-Python312:32         |
+| ap-northeast-3 | 3.13   | x86_64| arn:aws:lambda:ap-northeast-3:336392948345:layer:AWSSDKPandas-Python313:18         |
 +----------------+--------+-------+------------------------------------------------------------------------------------+
-| ap-northeast-3 | 3.12   | arm64 | arn:aws:lambda:ap-northeast-3:336392948345:layer:AWSSDKPandas-Python312-Arm64:32   |
+| ap-northeast-3 | 3.13   | arm64 | arn:aws:lambda:ap-northeast-3:336392948345:layer:AWSSDKPandas-Python313-Arm64:18   |
 +----------------+--------+-------+------------------------------------------------------------------------------------+
-| ap-northeast-3 | 3.13   | x86_64| arn:aws:lambda:ap-northeast-3:336392948345:layer:AWSSDKPandas-Python313:17         |
+| ap-northeast-3 | 3.14   | x86_64| arn:aws:lambda:ap-northeast-3:336392948345:layer:AWSSDKPandas-Python314:13         |
 +----------------+--------+-------+------------------------------------------------------------------------------------+
-| ap-northeast-3 | 3.13   | arm64 | arn:aws:lambda:ap-northeast-3:336392948345:layer:AWSSDKPandas-Python313-Arm64:17   |
+| ap-northeast-3 | 3.14   | arm64 | arn:aws:lambda:ap-northeast-3:336392948345:layer:AWSSDKPandas-Python314-Arm64:13   |
 +----------------+--------+-------+------------------------------------------------------------------------------------+
-| ap-northeast-3 | 3.14   | x86_64| arn:aws:lambda:ap-northeast-3:336392948345:layer:AWSSDKPandas-Python314:12         |
+| ap-northeast-3 | 3.15   | x86_64| arn:aws:lambda:ap-northeast-3:336392948345:layer:AWSSDKPandas-Python315:1          |
 +----------------+--------+-------+------------------------------------------------------------------------------------+
-| ap-northeast-3 | 3.14   | arm64 | arn:aws:lambda:ap-northeast-3:336392948345:layer:AWSSDKPandas-Python314-Arm64:12   |
+| ap-northeast-3 | 3.15   | arm64 | arn:aws:lambda:ap-northeast-3:336392948345:layer:AWSSDKPandas-Python315-Arm64:1    |
 +----------------+--------+-------+------------------------------------------------------------------------------------+
-| ap-south-1     | 3.10   | x86_64| arn:aws:lambda:ap-south-1:336392948345:layer:AWSSDKPandas-Python310:39             |
+| ap-south-1     | 3.11   | x86_64| arn:aws:lambda:ap-south-1:336392948345:layer:AWSSDKPandas-Python311:37             |
 +----------------+--------+-------+------------------------------------------------------------------------------------+
-| ap-south-1     | 3.10   | arm64 | arn:aws:lambda:ap-south-1:336392948345:layer:AWSSDKPandas-Python310-Arm64:39       |
+| ap-south-1     | 3.11   | arm64 | arn:aws:lambda:ap-south-1:336392948345:layer:AWSSDKPandas-Python311-Arm64:37       |
 +----------------+--------+-------+------------------------------------------------------------------------------------+
-| ap-south-1     | 3.11   | x86_64| arn:aws:lambda:ap-south-1:336392948345:layer:AWSSDKPandas-Python311:36             |
+| ap-south-1     | 3.12   | x86_64| arn:aws:lambda:ap-south-1:336392948345:layer:AWSSDKPandas-Python312:33             |
 +----------------+--------+-------+------------------------------------------------------------------------------------+
-| ap-south-1     | 3.11   | arm64 | arn:aws:lambda:ap-south-1:336392948345:layer:AWSSDKPandas-Python311-Arm64:36       |
+| ap-south-1     | 3.12   | arm64 | arn:aws:lambda:ap-south-1:336392948345:layer:AWSSDKPandas-Python312-Arm64:33       |
 +----------------+--------+-------+------------------------------------------------------------------------------------+
-| ap-south-1     | 3.12   | x86_64| arn:aws:lambda:ap-south-1:336392948345:layer:AWSSDKPandas-Python312:32             |
+| ap-south-1     | 3.13   | x86_64| arn:aws:lambda:ap-south-1:336392948345:layer:AWSSDKPandas-Python313:18             |
 +----------------+--------+-------+------------------------------------------------------------------------------------+
-| ap-south-1     | 3.12   | arm64 | arn:aws:lambda:ap-south-1:336392948345:layer:AWSSDKPandas-Python312-Arm64:32       |
+| ap-south-1     | 3.13   | arm64 | arn:aws:lambda:ap-south-1:336392948345:layer:AWSSDKPandas-Python313-Arm64:18       |
 +----------------+--------+-------+------------------------------------------------------------------------------------+
-| ap-south-1     | 3.13   | x86_64| arn:aws:lambda:ap-south-1:336392948345:layer:AWSSDKPandas-Python313:17             |
+| ap-south-1     | 3.14   | x86_64| arn:aws:lambda:ap-south-1:336392948345:layer:AWSSDKPandas-Python314:13             |
 +----------------+--------+-------+------------------------------------------------------------------------------------+
-| ap-south-1     | 3.13   | arm64 | arn:aws:lambda:ap-south-1:336392948345:layer:AWSSDKPandas-Python313-Arm64:17       |
+| ap-south-1     | 3.14   | arm64 | arn:aws:lambda:ap-south-1:336392948345:layer:AWSSDKPandas-Python314-Arm64:13       |
 +----------------+--------+-------+------------------------------------------------------------------------------------+
-| ap-south-1     | 3.14   | x86_64| arn:aws:lambda:ap-south-1:336392948345:layer:AWSSDKPandas-Python314:12             |
+| ap-south-1     | 3.15   | x86_64| arn:aws:lambda:ap-south-1:336392948345:layer:AWSSDKPandas-Python315:1              |
 +----------------+--------+-------+------------------------------------------------------------------------------------+
-| ap-south-1     | 3.14   | arm64 | arn:aws:lambda:ap-south-1:336392948345:layer:AWSSDKPandas-Python314-Arm64:12       |
+| ap-south-1     | 3.15   | arm64 | arn:aws:lambda:ap-south-1:336392948345:layer:AWSSDKPandas-Python315-Arm64:1        |
 +----------------+--------+-------+------------------------------------------------------------------------------------+
-| ap-southeast-1 | 3.10   | x86_64| arn:aws:lambda:ap-southeast-1:336392948345:layer:AWSSDKPandas-Python310:39         |
+| ap-southeast-1 | 3.11   | x86_64| arn:aws:lambda:ap-southeast-1:336392948345:layer:AWSSDKPandas-Python311:37         |
 +----------------+--------+-------+------------------------------------------------------------------------------------+
-| ap-southeast-1 | 3.10   | arm64 | arn:aws:lambda:ap-southeast-1:336392948345:layer:AWSSDKPandas-Python310-Arm64:39   |
+| ap-southeast-1 | 3.11   | arm64 | arn:aws:lambda:ap-southeast-1:336392948345:layer:AWSSDKPandas-Python311-Arm64:37   |
 +----------------+--------+-------+------------------------------------------------------------------------------------+
-| ap-southeast-1 | 3.11   | x86_64| arn:aws:lambda:ap-southeast-1:336392948345:layer:AWSSDKPandas-Python311:36         |
+| ap-southeast-1 | 3.12   | x86_64| arn:aws:lambda:ap-southeast-1:336392948345:layer:AWSSDKPandas-Python312:33         |
 +----------------+--------+-------+------------------------------------------------------------------------------------+
-| ap-southeast-1 | 3.11   | arm64 | arn:aws:lambda:ap-southeast-1:336392948345:layer:AWSSDKPandas-Python311-Arm64:36   |
+| ap-southeast-1 | 3.12   | arm64 | arn:aws:lambda:ap-southeast-1:336392948345:layer:AWSSDKPandas-Python312-Arm64:33   |
 +----------------+--------+-------+------------------------------------------------------------------------------------+
-| ap-southeast-1 | 3.12   | x86_64| arn:aws:lambda:ap-southeast-1:336392948345:layer:AWSSDKPandas-Python312:32         |
+| ap-southeast-1 | 3.13   | x86_64| arn:aws:lambda:ap-southeast-1:336392948345:layer:AWSSDKPandas-Python313:18         |
 +----------------+--------+-------+------------------------------------------------------------------------------------+
-| ap-southeast-1 | 3.12   | arm64 | arn:aws:lambda:ap-southeast-1:336392948345:layer:AWSSDKPandas-Python312-Arm64:32   |
+| ap-southeast-1 | 3.13   | arm64 | arn:aws:lambda:ap-southeast-1:336392948345:layer:AWSSDKPandas-Python313-Arm64:18   |
 +----------------+--------+-------+------------------------------------------------------------------------------------+
-| ap-southeast-1 | 3.13   | x86_64| arn:aws:lambda:ap-southeast-1:336392948345:layer:AWSSDKPandas-Python313:17         |
+| ap-southeast-1 | 3.14   | x86_64| arn:aws:lambda:ap-southeast-1:336392948345:layer:AWSSDKPandas-Python314:13         |
 +----------------+--------+-------+------------------------------------------------------------------------------------+
-| ap-southeast-1 | 3.13   | arm64 | arn:aws:lambda:ap-southeast-1:336392948345:layer:AWSSDKPandas-Python313-Arm64:17   |
+| ap-southeast-1 | 3.14   | arm64 | arn:aws:lambda:ap-southeast-1:336392948345:layer:AWSSDKPandas-Python314-Arm64:13   |
 +----------------+--------+-------+------------------------------------------------------------------------------------+
-| ap-southeast-1 | 3.14   | x86_64| arn:aws:lambda:ap-southeast-1:336392948345:layer:AWSSDKPandas-Python314:12         |
+| ap-southeast-1 | 3.15   | x86_64| arn:aws:lambda:ap-southeast-1:336392948345:layer:AWSSDKPandas-Python315:1          |
 +----------------+--------+-------+------------------------------------------------------------------------------------+
-| ap-southeast-1 | 3.14   | arm64 | arn:aws:lambda:ap-southeast-1:336392948345:layer:AWSSDKPandas-Python314-Arm64:12   |
+| ap-southeast-1 | 3.15   | arm64 | arn:aws:lambda:ap-southeast-1:336392948345:layer:AWSSDKPandas-Python315-Arm64:1    |
 +----------------+--------+-------+------------------------------------------------------------------------------------+
-| ap-southeast-2 | 3.10   | x86_64| arn:aws:lambda:ap-southeast-2:336392948345:layer:AWSSDKPandas-Python310:39         |
+| ap-southeast-2 | 3.11   | x86_64| arn:aws:lambda:ap-southeast-2:336392948345:layer:AWSSDKPandas-Python311:37         |
 +----------------+--------+-------+------------------------------------------------------------------------------------+
-| ap-southeast-2 | 3.10   | arm64 | arn:aws:lambda:ap-southeast-2:336392948345:layer:AWSSDKPandas-Python310-Arm64:39   |
+| ap-southeast-2 | 3.11   | arm64 | arn:aws:lambda:ap-southeast-2:336392948345:layer:AWSSDKPandas-Python311-Arm64:37   |
 +----------------+--------+-------+------------------------------------------------------------------------------------+
-| ap-southeast-2 | 3.11   | x86_64| arn:aws:lambda:ap-southeast-2:336392948345:layer:AWSSDKPandas-Python311:36         |
+| ap-southeast-2 | 3.12   | x86_64| arn:aws:lambda:ap-southeast-2:336392948345:layer:AWSSDKPandas-Python312:33         |
 +----------------+--------+-------+------------------------------------------------------------------------------------+
-| ap-southeast-2 | 3.11   | arm64 | arn:aws:lambda:ap-southeast-2:336392948345:layer:AWSSDKPandas-Python311-Arm64:36   |
+| ap-southeast-2 | 3.12   | arm64 | arn:aws:lambda:ap-southeast-2:336392948345:layer:AWSSDKPandas-Python312-Arm64:33   |
 +----------------+--------+-------+------------------------------------------------------------------------------------+
-| ap-southeast-2 | 3.12   | x86_64| arn:aws:lambda:ap-southeast-2:336392948345:layer:AWSSDKPandas-Python312:32         |
+| ap-southeast-2 | 3.13   | x86_64| arn:aws:lambda:ap-southeast-2:336392948345:layer:AWSSDKPandas-Python313:18         |
 +----------------+--------+-------+------------------------------------------------------------------------------------+
-| ap-southeast-2 | 3.12   | arm64 | arn:aws:lambda:ap-southeast-2:336392948345:layer:AWSSDKPandas-Python312-Arm64:32   |
+| ap-southeast-2 | 3.13   | arm64 | arn:aws:lambda:ap-southeast-2:336392948345:layer:AWSSDKPandas-Python313-Arm64:18   |
 +----------------+--------+-------+------------------------------------------------------------------------------------+
-| ap-southeast-2 | 3.13   | x86_64| arn:aws:lambda:ap-southeast-2:336392948345:layer:AWSSDKPandas-Python313:17         |
+| ap-southeast-2 | 3.14   | x86_64| arn:aws:lambda:ap-southeast-2:336392948345:layer:AWSSDKPandas-Python314:13         |
 +----------------+--------+-------+------------------------------------------------------------------------------------+
-| ap-southeast-2 | 3.13   | arm64 | arn:aws:lambda:ap-southeast-2:336392948345:layer:AWSSDKPandas-Python313-Arm64:17   |
+| ap-southeast-2 | 3.14   | arm64 | arn:aws:lambda:ap-southeast-2:336392948345:layer:AWSSDKPandas-Python314-Arm64:13   |
 +----------------+--------+-------+------------------------------------------------------------------------------------+
-| ap-southeast-2 | 3.14   | x86_64| arn:aws:lambda:ap-southeast-2:336392948345:layer:AWSSDKPandas-Python314:12         |
+| ap-southeast-2 | 3.15   | x86_64| arn:aws:lambda:ap-southeast-2:336392948345:layer:AWSSDKPandas-Python315:1          |
 +----------------+--------+-------+------------------------------------------------------------------------------------+
-| ap-southeast-2 | 3.14   | arm64 | arn:aws:lambda:ap-southeast-2:336392948345:layer:AWSSDKPandas-Python314-Arm64:12   |
+| ap-southeast-2 | 3.15   | arm64 | arn:aws:lambda:ap-southeast-2:336392948345:layer:AWSSDKPandas-Python315-Arm64:1    |
 +----------------+--------+-------+------------------------------------------------------------------------------------+
-| ca-central-1   | 3.10   | x86_64| arn:aws:lambda:ca-central-1:336392948345:layer:AWSSDKPandas-Python310:39           |
+| ca-central-1   | 3.11   | x86_64| arn:aws:lambda:ca-central-1:336392948345:layer:AWSSDKPandas-Python311:37           |
 +----------------+--------+-------+------------------------------------------------------------------------------------+
-| ca-central-1   | 3.10   | arm64 | arn:aws:lambda:ca-central-1:336392948345:layer:AWSSDKPandas-Python310-Arm64:39     |
+| ca-central-1   | 3.11   | arm64 | arn:aws:lambda:ca-central-1:336392948345:layer:AWSSDKPandas-Python311-Arm64:37     |
 +----------------+--------+-------+------------------------------------------------------------------------------------+
-| ca-central-1   | 3.11   | x86_64| arn:aws:lambda:ca-central-1:336392948345:layer:AWSSDKPandas-Python311:36           |
+| ca-central-1   | 3.12   | x86_64| arn:aws:lambda:ca-central-1:336392948345:layer:AWSSDKPandas-Python312:33           |
 +----------------+--------+-------+------------------------------------------------------------------------------------+
-| ca-central-1   | 3.11   | arm64 | arn:aws:lambda:ca-central-1:336392948345:layer:AWSSDKPandas-Python311-Arm64:36     |
+| ca-central-1   | 3.12   | arm64 | arn:aws:lambda:ca-central-1:336392948345:layer:AWSSDKPandas-Python312-Arm64:33     |
 +----------------+--------+-------+------------------------------------------------------------------------------------+
-| ca-central-1   | 3.12   | x86_64| arn:aws:lambda:ca-central-1:336392948345:layer:AWSSDKPandas-Python312:32           |
+| ca-central-1   | 3.13   | x86_64| arn:aws:lambda:ca-central-1:336392948345:layer:AWSSDKPandas-Python313:18           |
 +----------------+--------+-------+------------------------------------------------------------------------------------+
-| ca-central-1   | 3.12   | arm64 | arn:aws:lambda:ca-central-1:336392948345:layer:AWSSDKPandas-Python312-Arm64:32     |
+| ca-central-1   | 3.13   | arm64 | arn:aws:lambda:ca-central-1:336392948345:layer:AWSSDKPandas-Python313-Arm64:18     |
 +----------------+--------+-------+------------------------------------------------------------------------------------+
-| ca-central-1   | 3.13   | x86_64| arn:aws:lambda:ca-central-1:336392948345:layer:AWSSDKPandas-Python313:17           |
+| ca-central-1   | 3.14   | x86_64| arn:aws:lambda:ca-central-1:336392948345:layer:AWSSDKPandas-Python314:13           |
 +----------------+--------+-------+------------------------------------------------------------------------------------+
-| ca-central-1   | 3.13   | arm64 | arn:aws:lambda:ca-central-1:336392948345:layer:AWSSDKPandas-Python313-Arm64:17     |
+| ca-central-1   | 3.14   | arm64 | arn:aws:lambda:ca-central-1:336392948345:layer:AWSSDKPandas-Python314-Arm64:13     |
 +----------------+--------+-------+------------------------------------------------------------------------------------+
-| ca-central-1   | 3.14   | x86_64| arn:aws:lambda:ca-central-1:336392948345:layer:AWSSDKPandas-Python314:12           |
+| ca-central-1   | 3.15   | x86_64| arn:aws:lambda:ca-central-1:336392948345:layer:AWSSDKPandas-Python315:1            |
 +----------------+--------+-------+------------------------------------------------------------------------------------+
-| ca-central-1   | 3.14   | arm64 | arn:aws:lambda:ca-central-1:336392948345:layer:AWSSDKPandas-Python314-Arm64:12     |
+| ca-central-1   | 3.15   | arm64 | arn:aws:lambda:ca-central-1:336392948345:layer:AWSSDKPandas-Python315-Arm64:1      |
 +----------------+--------+-------+------------------------------------------------------------------------------------+
-| eu-central-1   | 3.10   | x86_64| arn:aws:lambda:eu-central-1:336392948345:layer:AWSSDKPandas-Python310:39           |
+| eu-central-1   | 3.11   | x86_64| arn:aws:lambda:eu-central-1:336392948345:layer:AWSSDKPandas-Python311:37           |
 +----------------+--------+-------+------------------------------------------------------------------------------------+
-| eu-central-1   | 3.10   | arm64 | arn:aws:lambda:eu-central-1:336392948345:layer:AWSSDKPandas-Python310-Arm64:39     |
+| eu-central-1   | 3.11   | arm64 | arn:aws:lambda:eu-central-1:336392948345:layer:AWSSDKPandas-Python311-Arm64:37     |
 +----------------+--------+-------+------------------------------------------------------------------------------------+
-| eu-central-1   | 3.11   | x86_64| arn:aws:lambda:eu-central-1:336392948345:layer:AWSSDKPandas-Python311:36           |
+| eu-central-1   | 3.12   | x86_64| arn:aws:lambda:eu-central-1:336392948345:layer:AWSSDKPandas-Python312:33           |
 +----------------+--------+-------+------------------------------------------------------------------------------------+
-| eu-central-1   | 3.11   | arm64 | arn:aws:lambda:eu-central-1:336392948345:layer:AWSSDKPandas-Python311-Arm64:36     |
+| eu-central-1   | 3.12   | arm64 | arn:aws:lambda:eu-central-1:336392948345:layer:AWSSDKPandas-Python312-Arm64:33     |
 +----------------+--------+-------+------------------------------------------------------------------------------------+
-| eu-central-1   | 3.12   | x86_64| arn:aws:lambda:eu-central-1:336392948345:layer:AWSSDKPandas-Python312:32           |
+| eu-central-1   | 3.13   | x86_64| arn:aws:lambda:eu-central-1:336392948345:layer:AWSSDKPandas-Python313:18           |
 +----------------+--------+-------+------------------------------------------------------------------------------------+
-| eu-central-1   | 3.12   | arm64 | arn:aws:lambda:eu-central-1:336392948345:layer:AWSSDKPandas-Python312-Arm64:32     |
+| eu-central-1   | 3.13   | arm64 | arn:aws:lambda:eu-central-1:336392948345:layer:AWSSDKPandas-Python313-Arm64:18     |
 +----------------+--------+-------+------------------------------------------------------------------------------------+
-| eu-central-1   | 3.13   | x86_64| arn:aws:lambda:eu-central-1:336392948345:layer:AWSSDKPandas-Python313:17           |
+| eu-central-1   | 3.14   | x86_64| arn:aws:lambda:eu-central-1:336392948345:layer:AWSSDKPandas-Python314:13           |
 +----------------+--------+-------+------------------------------------------------------------------------------------+
-| eu-central-1   | 3.13   | arm64 | arn:aws:lambda:eu-central-1:336392948345:layer:AWSSDKPandas-Python313-Arm64:17     |
+| eu-central-1   | 3.14   | arm64 | arn:aws:lambda:eu-central-1:336392948345:layer:AWSSDKPandas-Python314-Arm64:13     |
 +----------------+--------+-------+------------------------------------------------------------------------------------+
-| eu-central-1   | 3.14   | x86_64| arn:aws:lambda:eu-central-1:336392948345:layer:AWSSDKPandas-Python314:12           |
+| eu-central-1   | 3.15   | x86_64| arn:aws:lambda:eu-central-1:336392948345:layer:AWSSDKPandas-Python315:1            |
 +----------------+--------+-------+------------------------------------------------------------------------------------+
-| eu-central-1   | 3.14   | arm64 | arn:aws:lambda:eu-central-1:336392948345:layer:AWSSDKPandas-Python314-Arm64:12     |
+| eu-central-1   | 3.15   | arm64 | arn:aws:lambda:eu-central-1:336392948345:layer:AWSSDKPandas-Python315-Arm64:1      |
 +----------------+--------+-------+------------------------------------------------------------------------------------+
-| eu-north-1     | 3.10   | x86_64| arn:aws:lambda:eu-north-1:336392948345:layer:AWSSDKPandas-Python310:39             |
+| eu-north-1     | 3.11   | x86_64| arn:aws:lambda:eu-north-1:336392948345:layer:AWSSDKPandas-Python311:37             |
 +----------------+--------+-------+------------------------------------------------------------------------------------+
-| eu-north-1     | 3.10   | arm64 | arn:aws:lambda:eu-north-1:336392948345:layer:AWSSDKPandas-Python310-Arm64:39       |
+| eu-north-1     | 3.11   | arm64 | arn:aws:lambda:eu-north-1:336392948345:layer:AWSSDKPandas-Python311-Arm64:37       |
 +----------------+--------+-------+------------------------------------------------------------------------------------+
-| eu-north-1     | 3.11   | x86_64| arn:aws:lambda:eu-north-1:336392948345:layer:AWSSDKPandas-Python311:36             |
+| eu-north-1     | 3.12   | x86_64| arn:aws:lambda:eu-north-1:336392948345:layer:AWSSDKPandas-Python312:33             |
 +----------------+--------+-------+------------------------------------------------------------------------------------+
-| eu-north-1     | 3.11   | arm64 | arn:aws:lambda:eu-north-1:336392948345:layer:AWSSDKPandas-Python311-Arm64:36       |
+| eu-north-1     | 3.12   | arm64 | arn:aws:lambda:eu-north-1:336392948345:layer:AWSSDKPandas-Python312-Arm64:33       |
 +----------------+--------+-------+------------------------------------------------------------------------------------+
-| eu-north-1     | 3.12   | x86_64| arn:aws:lambda:eu-north-1:336392948345:layer:AWSSDKPandas-Python312:32             |
+| eu-north-1     | 3.13   | x86_64| arn:aws:lambda:eu-north-1:336392948345:layer:AWSSDKPandas-Python313:18             |
 +----------------+--------+-------+------------------------------------------------------------------------------------+
-| eu-north-1     | 3.12   | arm64 | arn:aws:lambda:eu-north-1:336392948345:layer:AWSSDKPandas-Python312-Arm64:32       |
+| eu-north-1     | 3.13   | arm64 | arn:aws:lambda:eu-north-1:336392948345:layer:AWSSDKPandas-Python313-Arm64:18       |
 +----------------+--------+-------+------------------------------------------------------------------------------------+
-| eu-north-1     | 3.13   | x86_64| arn:aws:lambda:eu-north-1:336392948345:layer:AWSSDKPandas-Python313:17             |
+| eu-north-1     | 3.14   | x86_64| arn:aws:lambda:eu-north-1:336392948345:layer:AWSSDKPandas-Python314:13             |
 +----------------+--------+-------+------------------------------------------------------------------------------------+
-| eu-north-1     | 3.13   | arm64 | arn:aws:lambda:eu-north-1:336392948345:layer:AWSSDKPandas-Python313-Arm64:17       |
+| eu-north-1     | 3.14   | arm64 | arn:aws:lambda:eu-north-1:336392948345:layer:AWSSDKPandas-Python314-Arm64:13       |
 +----------------+--------+-------+------------------------------------------------------------------------------------+
-| eu-north-1     | 3.14   | x86_64| arn:aws:lambda:eu-north-1:336392948345:layer:AWSSDKPandas-Python314:12             |
+| eu-north-1     | 3.15   | x86_64| arn:aws:lambda:eu-north-1:336392948345:layer:AWSSDKPandas-Python315:1              |
 +----------------+--------+-------+------------------------------------------------------------------------------------+
-| eu-north-1     | 3.14   | arm64 | arn:aws:lambda:eu-north-1:336392948345:layer:AWSSDKPandas-Python314-Arm64:12       |
+| eu-north-1     | 3.15   | arm64 | arn:aws:lambda:eu-north-1:336392948345:layer:AWSSDKPandas-Python315-Arm64:1        |
 +----------------+--------+-------+------------------------------------------------------------------------------------+
-| eu-west-1      | 3.10   | x86_64| arn:aws:lambda:eu-west-1:336392948345:layer:AWSSDKPandas-Python310:39              |
+| eu-west-1      | 3.11   | x86_64| arn:aws:lambda:eu-west-1:336392948345:layer:AWSSDKPandas-Python311:37              |
 +----------------+--------+-------+------------------------------------------------------------------------------------+
-| eu-west-1      | 3.10   | arm64 | arn:aws:lambda:eu-west-1:336392948345:layer:AWSSDKPandas-Python310-Arm64:39        |
+| eu-west-1      | 3.11   | arm64 | arn:aws:lambda:eu-west-1:336392948345:layer:AWSSDKPandas-Python311-Arm64:37        |
 +----------------+--------+-------+------------------------------------------------------------------------------------+
-| eu-west-1      | 3.11   | x86_64| arn:aws:lambda:eu-west-1:336392948345:layer:AWSSDKPandas-Python311:36              |
+| eu-west-1      | 3.12   | x86_64| arn:aws:lambda:eu-west-1:336392948345:layer:AWSSDKPandas-Python312:33              |
 +----------------+--------+-------+------------------------------------------------------------------------------------+
-| eu-west-1      | 3.11   | arm64 | arn:aws:lambda:eu-west-1:336392948345:layer:AWSSDKPandas-Python311-Arm64:36        |
+| eu-west-1      | 3.12   | arm64 | arn:aws:lambda:eu-west-1:336392948345:layer:AWSSDKPandas-Python312-Arm64:33        |
 +----------------+--------+-------+------------------------------------------------------------------------------------+
-| eu-west-1      | 3.12   | x86_64| arn:aws:lambda:eu-west-1:336392948345:layer:AWSSDKPandas-Python312:32              |
+| eu-west-1      | 3.13   | x86_64| arn:aws:lambda:eu-west-1:336392948345:layer:AWSSDKPandas-Python313:18              |
 +----------------+--------+-------+------------------------------------------------------------------------------------+
-| eu-west-1      | 3.12   | arm64 | arn:aws:lambda:eu-west-1:336392948345:layer:AWSSDKPandas-Python312-Arm64:32        |
+| eu-west-1      | 3.13   | arm64 | arn:aws:lambda:eu-west-1:336392948345:layer:AWSSDKPandas-Python313-Arm64:18        |
 +----------------+--------+-------+------------------------------------------------------------------------------------+
-| eu-west-1      | 3.13   | x86_64| arn:aws:lambda:eu-west-1:336392948345:layer:AWSSDKPandas-Python313:17              |
+| eu-west-1      | 3.14   | x86_64| arn:aws:lambda:eu-west-1:336392948345:layer:AWSSDKPandas-Python314:13              |
 +----------------+--------+-------+------------------------------------------------------------------------------------+
-| eu-west-1      | 3.13   | arm64 | arn:aws:lambda:eu-west-1:336392948345:layer:AWSSDKPandas-Python313-Arm64:17        |
+| eu-west-1      | 3.14   | arm64 | arn:aws:lambda:eu-west-1:336392948345:layer:AWSSDKPandas-Python314-Arm64:13        |
 +----------------+--------+-------+------------------------------------------------------------------------------------+
-| eu-west-1      | 3.14   | x86_64| arn:aws:lambda:eu-west-1:336392948345:layer:AWSSDKPandas-Python314:12              |
+| eu-west-1      | 3.15   | x86_64| arn:aws:lambda:eu-west-1:336392948345:layer:AWSSDKPandas-Python315:1               |
 +----------------+--------+-------+------------------------------------------------------------------------------------+
-| eu-west-1      | 3.14   | arm64 | arn:aws:lambda:eu-west-1:336392948345:layer:AWSSDKPandas-Python314-Arm64:12        |
+| eu-west-1      | 3.15   | arm64 | arn:aws:lambda:eu-west-1:336392948345:layer:AWSSDKPandas-Python315-Arm64:1         |
 +----------------+--------+-------+------------------------------------------------------------------------------------+
-| eu-west-2      | 3.10   | x86_64| arn:aws:lambda:eu-west-2:336392948345:layer:AWSSDKPandas-Python310:39              |
+| eu-west-2      | 3.11   | x86_64| arn:aws:lambda:eu-west-2:336392948345:layer:AWSSDKPandas-Python311:37              |
 +----------------+--------+-------+------------------------------------------------------------------------------------+
-| eu-west-2      | 3.10   | arm64 | arn:aws:lambda:eu-west-2:336392948345:layer:AWSSDKPandas-Python310-Arm64:39        |
+| eu-west-2      | 3.11   | arm64 | arn:aws:lambda:eu-west-2:336392948345:layer:AWSSDKPandas-Python311-Arm64:37        |
 +----------------+--------+-------+------------------------------------------------------------------------------------+
-| eu-west-2      | 3.11   | x86_64| arn:aws:lambda:eu-west-2:336392948345:layer:AWSSDKPandas-Python311:36              |
+| eu-west-2      | 3.12   | x86_64| arn:aws:lambda:eu-west-2:336392948345:layer:AWSSDKPandas-Python312:33              |
 +----------------+--------+-------+------------------------------------------------------------------------------------+
-| eu-west-2      | 3.11   | arm64 | arn:aws:lambda:eu-west-2:336392948345:layer:AWSSDKPandas-Python311-Arm64:36        |
+| eu-west-2      | 3.12   | arm64 | arn:aws:lambda:eu-west-2:336392948345:layer:AWSSDKPandas-Python312-Arm64:33        |
 +----------------+--------+-------+------------------------------------------------------------------------------------+
-| eu-west-2      | 3.12   | x86_64| arn:aws:lambda:eu-west-2:336392948345:layer:AWSSDKPandas-Python312:32              |
+| eu-west-2      | 3.13   | x86_64| arn:aws:lambda:eu-west-2:336392948345:layer:AWSSDKPandas-Python313:18              |
 +----------------+--------+-------+------------------------------------------------------------------------------------+
-| eu-west-2      | 3.12   | arm64 | arn:aws:lambda:eu-west-2:336392948345:layer:AWSSDKPandas-Python312-Arm64:32        |
+| eu-west-2      | 3.13   | arm64 | arn:aws:lambda:eu-west-2:336392948345:layer:AWSSDKPandas-Python313-Arm64:18        |
 +----------------+--------+-------+------------------------------------------------------------------------------------+
-| eu-west-2      | 3.13   | x86_64| arn:aws:lambda:eu-west-2:336392948345:layer:AWSSDKPandas-Python313:17              |
+| eu-west-2      | 3.14   | x86_64| arn:aws:lambda:eu-west-2:336392948345:layer:AWSSDKPandas-Python314:13              |
 +----------------+--------+-------+------------------------------------------------------------------------------------+
-| eu-west-2      | 3.13   | arm64 | arn:aws:lambda:eu-west-2:336392948345:layer:AWSSDKPandas-Python313-Arm64:17        |
+| eu-west-2      | 3.14   | arm64 | arn:aws:lambda:eu-west-2:336392948345:layer:AWSSDKPandas-Python314-Arm64:13        |
 +----------------+--------+-------+------------------------------------------------------------------------------------+
-| eu-west-2      | 3.14   | x86_64| arn:aws:lambda:eu-west-2:336392948345:layer:AWSSDKPandas-Python314:12              |
+| eu-west-2      | 3.15   | x86_64| arn:aws:lambda:eu-west-2:336392948345:layer:AWSSDKPandas-Python315:1               |
 +----------------+--------+-------+------------------------------------------------------------------------------------+
-| eu-west-2      | 3.14   | arm64 | arn:aws:lambda:eu-west-2:336392948345:layer:AWSSDKPandas-Python314-Arm64:12        |
+| eu-west-2      | 3.15   | arm64 | arn:aws:lambda:eu-west-2:336392948345:layer:AWSSDKPandas-Python315-Arm64:1         |
 +----------------+--------+-------+------------------------------------------------------------------------------------+
-| eu-west-3      | 3.10   | x86_64| arn:aws:lambda:eu-west-3:336392948345:layer:AWSSDKPandas-Python310:39              |
+| eu-west-3      | 3.11   | x86_64| arn:aws:lambda:eu-west-3:336392948345:layer:AWSSDKPandas-Python311:37              |
 +----------------+--------+-------+------------------------------------------------------------------------------------+
-| eu-west-3      | 3.10   | arm64 | arn:aws:lambda:eu-west-3:336392948345:layer:AWSSDKPandas-Python310-Arm64:39        |
+| eu-west-3      | 3.11   | arm64 | arn:aws:lambda:eu-west-3:336392948345:layer:AWSSDKPandas-Python311-Arm64:37        |
 +----------------+--------+-------+------------------------------------------------------------------------------------+
-| eu-west-3      | 3.11   | x86_64| arn:aws:lambda:eu-west-3:336392948345:layer:AWSSDKPandas-Python311:36              |
+| eu-west-3      | 3.12   | x86_64| arn:aws:lambda:eu-west-3:336392948345:layer:AWSSDKPandas-Python312:33              |
 +----------------+--------+-------+------------------------------------------------------------------------------------+
-| eu-west-3      | 3.11   | arm64 | arn:aws:lambda:eu-west-3:336392948345:layer:AWSSDKPandas-Python311-Arm64:36        |
+| eu-west-3      | 3.12   | arm64 | arn:aws:lambda:eu-west-3:336392948345:layer:AWSSDKPandas-Python312-Arm64:33        |
 +----------------+--------+-------+------------------------------------------------------------------------------------+
-| eu-west-3      | 3.12   | x86_64| arn:aws:lambda:eu-west-3:336392948345:layer:AWSSDKPandas-Python312:32              |
+| eu-west-3      | 3.13   | x86_64| arn:aws:lambda:eu-west-3:336392948345:layer:AWSSDKPandas-Python313:18              |
 +----------------+--------+-------+------------------------------------------------------------------------------------+
-| eu-west-3      | 3.12   | arm64 | arn:aws:lambda:eu-west-3:336392948345:layer:AWSSDKPandas-Python312-Arm64:32        |
+| eu-west-3      | 3.13   | arm64 | arn:aws:lambda:eu-west-3:336392948345:layer:AWSSDKPandas-Python313-Arm64:18        |
 +----------------+--------+-------+------------------------------------------------------------------------------------+
-| eu-west-3      | 3.13   | x86_64| arn:aws:lambda:eu-west-3:336392948345:layer:AWSSDKPandas-Python313:17              |
+| eu-west-3      | 3.14   | x86_64| arn:aws:lambda:eu-west-3:336392948345:layer:AWSSDKPandas-Python314:13              |
 +----------------+--------+-------+------------------------------------------------------------------------------------+
-| eu-west-3      | 3.13   | arm64 | arn:aws:lambda:eu-west-3:336392948345:layer:AWSSDKPandas-Python313-Arm64:17        |
+| eu-west-3      | 3.14   | arm64 | arn:aws:lambda:eu-west-3:336392948345:layer:AWSSDKPandas-Python314-Arm64:13        |
 +----------------+--------+-------+------------------------------------------------------------------------------------+
-| eu-west-3      | 3.14   | x86_64| arn:aws:lambda:eu-west-3:336392948345:layer:AWSSDKPandas-Python314:12              |
+| eu-west-3      | 3.15   | x86_64| arn:aws:lambda:eu-west-3:336392948345:layer:AWSSDKPandas-Python315:1               |
 +----------------+--------+-------+------------------------------------------------------------------------------------+
-| eu-west-3      | 3.14   | arm64 | arn:aws:lambda:eu-west-3:336392948345:layer:AWSSDKPandas-Python314-Arm64:12        |
+| eu-west-3      | 3.15   | arm64 | arn:aws:lambda:eu-west-3:336392948345:layer:AWSSDKPandas-Python315-Arm64:1         |
 +----------------+--------+-------+------------------------------------------------------------------------------------+
-| sa-east-1      | 3.10   | x86_64| arn:aws:lambda:sa-east-1:336392948345:layer:AWSSDKPandas-Python310:39              |
+| sa-east-1      | 3.11   | x86_64| arn:aws:lambda:sa-east-1:336392948345:layer:AWSSDKPandas-Python311:37              |
 +----------------+--------+-------+------------------------------------------------------------------------------------+
-| sa-east-1      | 3.10   | arm64 | arn:aws:lambda:sa-east-1:336392948345:layer:AWSSDKPandas-Python310-Arm64:39        |
+| sa-east-1      | 3.11   | arm64 | arn:aws:lambda:sa-east-1:336392948345:layer:AWSSDKPandas-Python311-Arm64:37        |
 +----------------+--------+-------+------------------------------------------------------------------------------------+
-| sa-east-1      | 3.11   | x86_64| arn:aws:lambda:sa-east-1:336392948345:layer:AWSSDKPandas-Python311:36              |
+| sa-east-1      | 3.12   | x86_64| arn:aws:lambda:sa-east-1:336392948345:layer:AWSSDKPandas-Python312:33              |
 +----------------+--------+-------+------------------------------------------------------------------------------------+
-| sa-east-1      | 3.11   | arm64 | arn:aws:lambda:sa-east-1:336392948345:layer:AWSSDKPandas-Python311-Arm64:36        |
+| sa-east-1      | 3.12   | arm64 | arn:aws:lambda:sa-east-1:336392948345:layer:AWSSDKPandas-Python312-Arm64:33        |
 +----------------+--------+-------+------------------------------------------------------------------------------------+
-| sa-east-1      | 3.12   | x86_64| arn:aws:lambda:sa-east-1:336392948345:layer:AWSSDKPandas-Python312:32              |
+| sa-east-1      | 3.13   | x86_64| arn:aws:lambda:sa-east-1:336392948345:layer:AWSSDKPandas-Python313:18              |
 +----------------+--------+-------+------------------------------------------------------------------------------------+
-| sa-east-1      | 3.12   | arm64 | arn:aws:lambda:sa-east-1:336392948345:layer:AWSSDKPandas-Python312-Arm64:32        |
+| sa-east-1      | 3.13   | arm64 | arn:aws:lambda:sa-east-1:336392948345:layer:AWSSDKPandas-Python313-Arm64:18        |
 +----------------+--------+-------+------------------------------------------------------------------------------------+
-| sa-east-1      | 3.13   | x86_64| arn:aws:lambda:sa-east-1:336392948345:layer:AWSSDKPandas-Python313:17              |
+| sa-east-1      | 3.14   | x86_64| arn:aws:lambda:sa-east-1:336392948345:layer:AWSSDKPandas-Python314:13              |
 +----------------+--------+-------+------------------------------------------------------------------------------------+
-| sa-east-1      | 3.13   | arm64 | arn:aws:lambda:sa-east-1:336392948345:layer:AWSSDKPandas-Python313-Arm64:17        |
+| sa-east-1      | 3.14   | arm64 | arn:aws:lambda:sa-east-1:336392948345:layer:AWSSDKPandas-Python314-Arm64:13        |
 +----------------+--------+-------+------------------------------------------------------------------------------------+
-| sa-east-1      | 3.14   | x86_64| arn:aws:lambda:sa-east-1:336392948345:layer:AWSSDKPandas-Python314:12              |
+| sa-east-1      | 3.15   | x86_64| arn:aws:lambda:sa-east-1:336392948345:layer:AWSSDKPandas-Python315:1               |
 +----------------+--------+-------+------------------------------------------------------------------------------------+
-| sa-east-1      | 3.14   | arm64 | arn:aws:lambda:sa-east-1:336392948345:layer:AWSSDKPandas-Python314-Arm64:12        |
+| sa-east-1      | 3.15   | arm64 | arn:aws:lambda:sa-east-1:336392948345:layer:AWSSDKPandas-Python315-Arm64:1         |
 +----------------+--------+-------+------------------------------------------------------------------------------------+
-| us-east-1      | 3.10   | x86_64| arn:aws:lambda:us-east-1:336392948345:layer:AWSSDKPandas-Python310:39              |
+| us-east-1      | 3.11   | x86_64| arn:aws:lambda:us-east-1:336392948345:layer:AWSSDKPandas-Python311:37              |
 +----------------+--------+-------+------------------------------------------------------------------------------------+
-| us-east-1      | 3.10   | arm64 | arn:aws:lambda:us-east-1:336392948345:layer:AWSSDKPandas-Python310-Arm64:39        |
+| us-east-1      | 3.11   | arm64 | arn:aws:lambda:us-east-1:336392948345:layer:AWSSDKPandas-Python311-Arm64:37        |
 +----------------+--------+-------+------------------------------------------------------------------------------------+
-| us-east-1      | 3.11   | x86_64| arn:aws:lambda:us-east-1:336392948345:layer:AWSSDKPandas-Python311:36              |
+| us-east-1      | 3.12   | x86_64| arn:aws:lambda:us-east-1:336392948345:layer:AWSSDKPandas-Python312:33              |
 +----------------+--------+-------+------------------------------------------------------------------------------------+
-| us-east-1      | 3.11   | arm64 | arn:aws:lambda:us-east-1:336392948345:layer:AWSSDKPandas-Python311-Arm64:36        |
+| us-east-1      | 3.12   | arm64 | arn:aws:lambda:us-east-1:336392948345:layer:AWSSDKPandas-Python312-Arm64:33        |
 +----------------+--------+-------+------------------------------------------------------------------------------------+
-| us-east-1      | 3.12   | x86_64| arn:aws:lambda:us-east-1:336392948345:layer:AWSSDKPandas-Python312:32              |
+| us-east-1      | 3.13   | x86_64| arn:aws:lambda:us-east-1:336392948345:layer:AWSSDKPandas-Python313:18              |
 +----------------+--------+-------+------------------------------------------------------------------------------------+
-| us-east-1      | 3.12   | arm64 | arn:aws:lambda:us-east-1:336392948345:layer:AWSSDKPandas-Python312-Arm64:32        |
+| us-east-1      | 3.13   | arm64 | arn:aws:lambda:us-east-1:336392948345:layer:AWSSDKPandas-Python313-Arm64:18        |
 +----------------+--------+-------+------------------------------------------------------------------------------------+
-| us-east-1      | 3.13   | x86_64| arn:aws:lambda:us-east-1:336392948345:layer:AWSSDKPandas-Python313:17              |
+| us-east-1      | 3.14   | x86_64| arn:aws:lambda:us-east-1:336392948345:layer:AWSSDKPandas-Python314:13              |
 +----------------+--------+-------+------------------------------------------------------------------------------------+
-| us-east-1      | 3.13   | arm64 | arn:aws:lambda:us-east-1:336392948345:layer:AWSSDKPandas-Python313-Arm64:17        |
+| us-east-1      | 3.14   | arm64 | arn:aws:lambda:us-east-1:336392948345:layer:AWSSDKPandas-Python314-Arm64:13        |
 +----------------+--------+-------+------------------------------------------------------------------------------------+
-| us-east-1      | 3.14   | x86_64| arn:aws:lambda:us-east-1:336392948345:layer:AWSSDKPandas-Python314:12              |
+| us-east-1      | 3.15   | x86_64| arn:aws:lambda:us-east-1:336392948345:layer:AWSSDKPandas-Python315:1               |
 +----------------+--------+-------+------------------------------------------------------------------------------------+
-| us-east-1      | 3.14   | arm64 | arn:aws:lambda:us-east-1:336392948345:layer:AWSSDKPandas-Python314-Arm64:12        |
+| us-east-1      | 3.15   | arm64 | arn:aws:lambda:us-east-1:336392948345:layer:AWSSDKPandas-Python315-Arm64:1         |
 +----------------+--------+-------+------------------------------------------------------------------------------------+
-| us-east-2      | 3.10   | x86_64| arn:aws:lambda:us-east-2:336392948345:layer:AWSSDKPandas-Python310:39              |
+| us-east-2      | 3.11   | x86_64| arn:aws:lambda:us-east-2:336392948345:layer:AWSSDKPandas-Python311:37              |
 +----------------+--------+-------+------------------------------------------------------------------------------------+
-| us-east-2      | 3.10   | arm64 | arn:aws:lambda:us-east-2:336392948345:layer:AWSSDKPandas-Python310-Arm64:39        |
+| us-east-2      | 3.11   | arm64 | arn:aws:lambda:us-east-2:336392948345:layer:AWSSDKPandas-Python311-Arm64:37        |
 +----------------+--------+-------+------------------------------------------------------------------------------------+
-| us-east-2      | 3.11   | x86_64| arn:aws:lambda:us-east-2:336392948345:layer:AWSSDKPandas-Python311:36              |
+| us-east-2      | 3.12   | x86_64| arn:aws:lambda:us-east-2:336392948345:layer:AWSSDKPandas-Python312:33              |
 +----------------+--------+-------+------------------------------------------------------------------------------------+
-| us-east-2      | 3.11   | arm64 | arn:aws:lambda:us-east-2:336392948345:layer:AWSSDKPandas-Python311-Arm64:36        |
+| us-east-2      | 3.12   | arm64 | arn:aws:lambda:us-east-2:336392948345:layer:AWSSDKPandas-Python312-Arm64:33        |
 +----------------+--------+-------+------------------------------------------------------------------------------------+
-| us-east-2      | 3.12   | x86_64| arn:aws:lambda:us-east-2:336392948345:layer:AWSSDKPandas-Python312:32              |
+| us-east-2      | 3.13   | x86_64| arn:aws:lambda:us-east-2:336392948345:layer:AWSSDKPandas-Python313:18              |
 +----------------+--------+-------+------------------------------------------------------------------------------------+
-| us-east-2      | 3.12   | arm64 | arn:aws:lambda:us-east-2:336392948345:layer:AWSSDKPandas-Python312-Arm64:32        |
+| us-east-2      | 3.13   | arm64 | arn:aws:lambda:us-east-2:336392948345:layer:AWSSDKPandas-Python313-Arm64:18        |
 +----------------+--------+-------+------------------------------------------------------------------------------------+
-| us-east-2      | 3.13   | x86_64| arn:aws:lambda:us-east-2:336392948345:layer:AWSSDKPandas-Python313:17              |
+| us-east-2      | 3.14   | x86_64| arn:aws:lambda:us-east-2:336392948345:layer:AWSSDKPandas-Python314:13              |
 +----------------+--------+-------+------------------------------------------------------------------------------------+
-| us-east-2      | 3.13   | arm64 | arn:aws:lambda:us-east-2:336392948345:layer:AWSSDKPandas-Python313-Arm64:17        |
+| us-east-2      | 3.14   | arm64 | arn:aws:lambda:us-east-2:336392948345:layer:AWSSDKPandas-Python314-Arm64:13        |
 +----------------+--------+-------+------------------------------------------------------------------------------------+
-| us-east-2      | 3.14   | x86_64| arn:aws:lambda:us-east-2:336392948345:layer:AWSSDKPandas-Python314:12              |
+| us-east-2      | 3.15   | x86_64| arn:aws:lambda:us-east-2:336392948345:layer:AWSSDKPandas-Python315:1               |
 +----------------+--------+-------+------------------------------------------------------------------------------------+
-| us-east-2      | 3.14   | arm64 | arn:aws:lambda:us-east-2:336392948345:layer:AWSSDKPandas-Python314-Arm64:12        |
+| us-east-2      | 3.15   | arm64 | arn:aws:lambda:us-east-2:336392948345:layer:AWSSDKPandas-Python315-Arm64:1         |
 +----------------+--------+-------+------------------------------------------------------------------------------------+
-| us-west-1      | 3.10   | x86_64| arn:aws:lambda:us-west-1:336392948345:layer:AWSSDKPandas-Python310:39              |
+| us-west-1      | 3.11   | x86_64| arn:aws:lambda:us-west-1:336392948345:layer:AWSSDKPandas-Python311:37              |
 +----------------+--------+-------+------------------------------------------------------------------------------------+
-| us-west-1      | 3.10   | arm64 | arn:aws:lambda:us-west-1:336392948345:layer:AWSSDKPandas-Python310-Arm64:39        |
+| us-west-1      | 3.11   | arm64 | arn:aws:lambda:us-west-1:336392948345:layer:AWSSDKPandas-Python311-Arm64:37        |
 +----------------+--------+-------+------------------------------------------------------------------------------------+
-| us-west-1      | 3.11   | x86_64| arn:aws:lambda:us-west-1:336392948345:layer:AWSSDKPandas-Python311:36              |
+| us-west-1      | 3.12   | x86_64| arn:aws:lambda:us-west-1:336392948345:layer:AWSSDKPandas-Python312:33              |
 +----------------+--------+-------+------------------------------------------------------------------------------------+
-| us-west-1      | 3.11   | arm64 | arn:aws:lambda:us-west-1:336392948345:layer:AWSSDKPandas-Python311-Arm64:36        |
+| us-west-1      | 3.12   | arm64 | arn:aws:lambda:us-west-1:336392948345:layer:AWSSDKPandas-Python312-Arm64:33        |
 +----------------+--------+-------+------------------------------------------------------------------------------------+
-| us-west-1      | 3.12   | x86_64| arn:aws:lambda:us-west-1:336392948345:layer:AWSSDKPandas-Python312:32              |
+| us-west-1      | 3.13   | x86_64| arn:aws:lambda:us-west-1:336392948345:layer:AWSSDKPandas-Python313:18              |
 +----------------+--------+-------+------------------------------------------------------------------------------------+
-| us-west-1      | 3.12   | arm64 | arn:aws:lambda:us-west-1:336392948345:layer:AWSSDKPandas-Python312-Arm64:32        |
+| us-west-1      | 3.13   | arm64 | arn:aws:lambda:us-west-1:336392948345:layer:AWSSDKPandas-Python313-Arm64:18        |
 +----------------+--------+-------+------------------------------------------------------------------------------------+
-| us-west-1      | 3.13   | x86_64| arn:aws:lambda:us-west-1:336392948345:layer:AWSSDKPandas-Python313:17              |
+| us-west-1      | 3.14   | x86_64| arn:aws:lambda:us-west-1:336392948345:layer:AWSSDKPandas-Python314:13              |
 +----------------+--------+-------+------------------------------------------------------------------------------------+
-| us-west-1      | 3.13   | arm64 | arn:aws:lambda:us-west-1:336392948345:layer:AWSSDKPandas-Python313-Arm64:17        |
+| us-west-1      | 3.14   | arm64 | arn:aws:lambda:us-west-1:336392948345:layer:AWSSDKPandas-Python314-Arm64:13        |
 +----------------+--------+-------+------------------------------------------------------------------------------------+
-| us-west-1      | 3.14   | x86_64| arn:aws:lambda:us-west-1:336392948345:layer:AWSSDKPandas-Python314:12              |
+| us-west-1      | 3.15   | x86_64| arn:aws:lambda:us-west-1:336392948345:layer:AWSSDKPandas-Python315:1               |
 +----------------+--------+-------+------------------------------------------------------------------------------------+
-| us-west-1      | 3.14   | arm64 | arn:aws:lambda:us-west-1:336392948345:layer:AWSSDKPandas-Python314-Arm64:12        |
+| us-west-1      | 3.15   | arm64 | arn:aws:lambda:us-west-1:336392948345:layer:AWSSDKPandas-Python315-Arm64:1         |
 +----------------+--------+-------+------------------------------------------------------------------------------------+
-| us-west-2      | 3.10   | x86_64| arn:aws:lambda:us-west-2:336392948345:layer:AWSSDKPandas-Python310:39              |
+| us-west-2      | 3.11   | x86_64| arn:aws:lambda:us-west-2:336392948345:layer:AWSSDKPandas-Python311:37              |
 +----------------+--------+-------+------------------------------------------------------------------------------------+
-| us-west-2      | 3.10   | arm64 | arn:aws:lambda:us-west-2:336392948345:layer:AWSSDKPandas-Python310-Arm64:39        |
+| us-west-2      | 3.11   | arm64 | arn:aws:lambda:us-west-2:336392948345:layer:AWSSDKPandas-Python311-Arm64:37        |
 +----------------+--------+-------+------------------------------------------------------------------------------------+
-| us-west-2      | 3.11   | x86_64| arn:aws:lambda:us-west-2:336392948345:layer:AWSSDKPandas-Python311:36              |
+| us-west-2      | 3.12   | x86_64| arn:aws:lambda:us-west-2:336392948345:layer:AWSSDKPandas-Python312:33              |
 +----------------+--------+-------+------------------------------------------------------------------------------------+
-| us-west-2      | 3.11   | arm64 | arn:aws:lambda:us-west-2:336392948345:layer:AWSSDKPandas-Python311-Arm64:36        |
+| us-west-2      | 3.12   | arm64 | arn:aws:lambda:us-west-2:336392948345:layer:AWSSDKPandas-Python312-Arm64:33        |
 +----------------+--------+-------+------------------------------------------------------------------------------------+
-| us-west-2      | 3.12   | x86_64| arn:aws:lambda:us-west-2:336392948345:layer:AWSSDKPandas-Python312:32              |
+| us-west-2      | 3.13   | x86_64| arn:aws:lambda:us-west-2:336392948345:layer:AWSSDKPandas-Python313:18              |
 +----------------+--------+-------+------------------------------------------------------------------------------------+
-| us-west-2      | 3.12   | arm64 | arn:aws:lambda:us-west-2:336392948345:layer:AWSSDKPandas-Python312-Arm64:32        |
+| us-west-2      | 3.13   | arm64 | arn:aws:lambda:us-west-2:336392948345:layer:AWSSDKPandas-Python313-Arm64:18        |
 +----------------+--------+-------+------------------------------------------------------------------------------------+
-| us-west-2      | 3.13   | x86_64| arn:aws:lambda:us-west-2:336392948345:layer:AWSSDKPandas-Python313:17              |
+| us-west-2      | 3.14   | x86_64| arn:aws:lambda:us-west-2:336392948345:layer:AWSSDKPandas-Python314:13              |
 +----------------+--------+-------+------------------------------------------------------------------------------------+
-| us-west-2      | 3.13   | arm64 | arn:aws:lambda:us-west-2:336392948345:layer:AWSSDKPandas-Python313-Arm64:17        |
+| us-west-2      | 3.14   | arm64 | arn:aws:lambda:us-west-2:336392948345:layer:AWSSDKPandas-Python314-Arm64:13        |
 +----------------+--------+-------+------------------------------------------------------------------------------------+
-| us-west-2      | 3.14   | x86_64| arn:aws:lambda:us-west-2:336392948345:layer:AWSSDKPandas-Python314:12              |
+| us-west-2      | 3.15   | x86_64| arn:aws:lambda:us-west-2:336392948345:layer:AWSSDKPandas-Python315:1               |
 +----------------+--------+-------+------------------------------------------------------------------------------------+
-| us-west-2      | 3.14   | arm64 | arn:aws:lambda:us-west-2:336392948345:layer:AWSSDKPandas-Python314-Arm64:12        |
+| us-west-2      | 3.15   | arm64 | arn:aws:lambda:us-west-2:336392948345:layer:AWSSDKPandas-Python315-Arm64:1         |
 +----------------+--------+-------+------------------------------------------------------------------------------------+
-| ap-east-1      | 3.10   | x86_64| arn:aws:lambda:ap-east-1:839552336658:layer:AWSSDKPandas-Python310:35              |
+| ap-east-1      | 3.11   | x86_64| arn:aws:lambda:ap-east-1:839552336658:layer:AWSSDKPandas-Python311:35              |
 +----------------+--------+-------+------------------------------------------------------------------------------------+
-| ap-east-1      | 3.10   | arm64 | arn:aws:lambda:ap-east-1:839552336658:layer:AWSSDKPandas-Python310-Arm64:31        |
+| ap-east-1      | 3.11   | arm64 | arn:aws:lambda:ap-east-1:839552336658:layer:AWSSDKPandas-Python311-Arm64:32        |
 +----------------+--------+-------+------------------------------------------------------------------------------------+
-| ap-east-1      | 3.11   | x86_64| arn:aws:lambda:ap-east-1:839552336658:layer:AWSSDKPandas-Python311:34              |
+| ap-east-1      | 3.12   | x86_64| arn:aws:lambda:ap-east-1:839552336658:layer:AWSSDKPandas-Python312:29              |
 +----------------+--------+-------+------------------------------------------------------------------------------------+
-| ap-east-1      | 3.11   | arm64 | arn:aws:lambda:ap-east-1:839552336658:layer:AWSSDKPandas-Python311-Arm64:31        |
+| ap-east-1      | 3.12   | arm64 | arn:aws:lambda:ap-east-1:839552336658:layer:AWSSDKPandas-Python312-Arm64:29        |
 +----------------+--------+-------+------------------------------------------------------------------------------------+
-| ap-east-1      | 3.12   | x86_64| arn:aws:lambda:ap-east-1:839552336658:layer:AWSSDKPandas-Python312:28              |
+| ap-east-1      | 3.13   | x86_64| arn:aws:lambda:ap-east-1:839552336658:layer:AWSSDKPandas-Python313:14              |
 +----------------+--------+-------+------------------------------------------------------------------------------------+
-| ap-east-1      | 3.12   | arm64 | arn:aws:lambda:ap-east-1:839552336658:layer:AWSSDKPandas-Python312-Arm64:28        |
+| ap-east-1      | 3.13   | arm64 | arn:aws:lambda:ap-east-1:839552336658:layer:AWSSDKPandas-Python313-Arm64:14        |
 +----------------+--------+-------+------------------------------------------------------------------------------------+
-| ap-east-1      | 3.13   | x86_64| arn:aws:lambda:ap-east-1:839552336658:layer:AWSSDKPandas-Python313:13              |
+| ap-east-1      | 3.14   | x86_64| arn:aws:lambda:ap-east-1:839552336658:layer:AWSSDKPandas-Python314:9               |
 +----------------+--------+-------+------------------------------------------------------------------------------------+
-| ap-east-1      | 3.13   | arm64 | arn:aws:lambda:ap-east-1:839552336658:layer:AWSSDKPandas-Python313-Arm64:13        |
+| ap-east-1      | 3.14   | arm64 | arn:aws:lambda:ap-east-1:839552336658:layer:AWSSDKPandas-Python314-Arm64:9         |
 +----------------+--------+-------+------------------------------------------------------------------------------------+
-| ap-east-1      | 3.14   | x86_64| arn:aws:lambda:ap-east-1:839552336658:layer:AWSSDKPandas-Python314:8               |
+| ap-east-1      | 3.15   | x86_64| arn:aws:lambda:ap-east-1:839552336658:layer:AWSSDKPandas-Python315:1               |
 +----------------+--------+-------+------------------------------------------------------------------------------------+
-| ap-east-1      | 3.14   | arm64 | arn:aws:lambda:ap-east-1:839552336658:layer:AWSSDKPandas-Python314-Arm64:8         |
+| ap-east-1      | 3.15   | arm64 | arn:aws:lambda:ap-east-1:839552336658:layer:AWSSDKPandas-Python315-Arm64:1         |
 +----------------+--------+-------+------------------------------------------------------------------------------------+
-| ap-south-2     | 3.10   | x86_64| arn:aws:lambda:ap-south-2:246107603503:layer:AWSSDKPandas-Python310:38             |
+| ap-south-2     | 3.11   | x86_64| arn:aws:lambda:ap-south-2:246107603503:layer:AWSSDKPandas-Python311:34             |
 +----------------+--------+-------+------------------------------------------------------------------------------------+
-| ap-south-2     | 3.10   | arm64 | arn:aws:lambda:ap-south-2:246107603503:layer:AWSSDKPandas-Python310-Arm64:28       |
+| ap-south-2     | 3.11   | arm64 | arn:aws:lambda:ap-south-2:246107603503:layer:AWSSDKPandas-Python311-Arm64:29       |
 +----------------+--------+-------+------------------------------------------------------------------------------------+
-| ap-south-2     | 3.11   | x86_64| arn:aws:lambda:ap-south-2:246107603503:layer:AWSSDKPandas-Python311:33             |
+| ap-south-2     | 3.12   | x86_64| arn:aws:lambda:ap-south-2:246107603503:layer:AWSSDKPandas-Python312:29             |
 +----------------+--------+-------+------------------------------------------------------------------------------------+
-| ap-south-2     | 3.11   | arm64 | arn:aws:lambda:ap-south-2:246107603503:layer:AWSSDKPandas-Python311-Arm64:28       |
+| ap-south-2     | 3.12   | arm64 | arn:aws:lambda:ap-south-2:246107603503:layer:AWSSDKPandas-Python312-Arm64:29       |
 +----------------+--------+-------+------------------------------------------------------------------------------------+
-| ap-south-2     | 3.12   | x86_64| arn:aws:lambda:ap-south-2:246107603503:layer:AWSSDKPandas-Python312:28             |
+| ap-south-2     | 3.13   | x86_64| arn:aws:lambda:ap-south-2:246107603503:layer:AWSSDKPandas-Python313:14             |
 +----------------+--------+-------+------------------------------------------------------------------------------------+
-| ap-south-2     | 3.12   | arm64 | arn:aws:lambda:ap-south-2:246107603503:layer:AWSSDKPandas-Python312-Arm64:28       |
+| ap-south-2     | 3.13   | arm64 | arn:aws:lambda:ap-south-2:246107603503:layer:AWSSDKPandas-Python313-Arm64:14       |
 +----------------+--------+-------+------------------------------------------------------------------------------------+
-| ap-south-2     | 3.13   | x86_64| arn:aws:lambda:ap-south-2:246107603503:layer:AWSSDKPandas-Python313:13             |
+| ap-south-2     | 3.14   | x86_64| arn:aws:lambda:ap-south-2:246107603503:layer:AWSSDKPandas-Python314:9              |
 +----------------+--------+-------+------------------------------------------------------------------------------------+
-| ap-south-2     | 3.13   | arm64 | arn:aws:lambda:ap-south-2:246107603503:layer:AWSSDKPandas-Python313-Arm64:13       |
+| ap-south-2     | 3.14   | arm64 | arn:aws:lambda:ap-south-2:246107603503:layer:AWSSDKPandas-Python314-Arm64:9        |
 +----------------+--------+-------+------------------------------------------------------------------------------------+
-| ap-south-2     | 3.14   | x86_64| arn:aws:lambda:ap-south-2:246107603503:layer:AWSSDKPandas-Python314:8              |
+| ap-south-2     | 3.15   | x86_64| arn:aws:lambda:ap-south-2:246107603503:layer:AWSSDKPandas-Python315:1              |
 +----------------+--------+-------+------------------------------------------------------------------------------------+
-| ap-south-2     | 3.14   | arm64 | arn:aws:lambda:ap-south-2:246107603503:layer:AWSSDKPandas-Python314-Arm64:8        |
+| ap-south-2     | 3.15   | arm64 | arn:aws:lambda:ap-south-2:246107603503:layer:AWSSDKPandas-Python315-Arm64:1        |
 +----------------+--------+-------+------------------------------------------------------------------------------------+
-| ap-southeast-3 | 3.10   | x86_64| arn:aws:lambda:ap-southeast-3:258944054355:layer:AWSSDKPandas-Python310:35         |
+| ap-southeast-3 | 3.11   | x86_64| arn:aws:lambda:ap-southeast-3:258944054355:layer:AWSSDKPandas-Python311:35         |
 +----------------+--------+-------+------------------------------------------------------------------------------------+
-| ap-southeast-3 | 3.10   | arm64 | arn:aws:lambda:ap-southeast-3:258944054355:layer:AWSSDKPandas-Python310-Arm64:31   |
+| ap-southeast-3 | 3.11   | arm64 | arn:aws:lambda:ap-southeast-3:258944054355:layer:AWSSDKPandas-Python311-Arm64:32   |
 +----------------+--------+-------+------------------------------------------------------------------------------------+
-| ap-southeast-3 | 3.11   | x86_64| arn:aws:lambda:ap-southeast-3:258944054355:layer:AWSSDKPandas-Python311:34         |
+| ap-southeast-3 | 3.12   | x86_64| arn:aws:lambda:ap-southeast-3:258944054355:layer:AWSSDKPandas-Python312:29         |
 +----------------+--------+-------+------------------------------------------------------------------------------------+
-| ap-southeast-3 | 3.11   | arm64 | arn:aws:lambda:ap-southeast-3:258944054355:layer:AWSSDKPandas-Python311-Arm64:31   |
+| ap-southeast-3 | 3.12   | arm64 | arn:aws:lambda:ap-southeast-3:258944054355:layer:AWSSDKPandas-Python312-Arm64:29   |
 +----------------+--------+-------+------------------------------------------------------------------------------------+
-| ap-southeast-3 | 3.12   | x86_64| arn:aws:lambda:ap-southeast-3:258944054355:layer:AWSSDKPandas-Python312:28         |
+| ap-southeast-3 | 3.13   | x86_64| arn:aws:lambda:ap-southeast-3:258944054355:layer:AWSSDKPandas-Python313:14         |
 +----------------+--------+-------+------------------------------------------------------------------------------------+
-| ap-southeast-3 | 3.12   | arm64 | arn:aws:lambda:ap-southeast-3:258944054355:layer:AWSSDKPandas-Python312-Arm64:28   |
+| ap-southeast-3 | 3.13   | arm64 | arn:aws:lambda:ap-southeast-3:258944054355:layer:AWSSDKPandas-Python313-Arm64:14   |
 +----------------+--------+-------+------------------------------------------------------------------------------------+
-| ap-southeast-3 | 3.13   | x86_64| arn:aws:lambda:ap-southeast-3:258944054355:layer:AWSSDKPandas-Python313:13         |
+| ap-southeast-3 | 3.14   | x86_64| arn:aws:lambda:ap-southeast-3:258944054355:layer:AWSSDKPandas-Python314:9          |
 +----------------+--------+-------+------------------------------------------------------------------------------------+
-| ap-southeast-3 | 3.13   | arm64 | arn:aws:lambda:ap-southeast-3:258944054355:layer:AWSSDKPandas-Python313-Arm64:13   |
+| ap-southeast-3 | 3.14   | arm64 | arn:aws:lambda:ap-southeast-3:258944054355:layer:AWSSDKPandas-Python314-Arm64:9    |
 +----------------+--------+-------+------------------------------------------------------------------------------------+
-| ap-southeast-3 | 3.14   | x86_64| arn:aws:lambda:ap-southeast-3:258944054355:layer:AWSSDKPandas-Python314:8          |
+| ap-southeast-3 | 3.15   | x86_64| arn:aws:lambda:ap-southeast-3:258944054355:layer:AWSSDKPandas-Python315:1          |
 +----------------+--------+-------+------------------------------------------------------------------------------------+
-| ap-southeast-3 | 3.14   | arm64 | arn:aws:lambda:ap-southeast-3:258944054355:layer:AWSSDKPandas-Python314-Arm64:8    |
+| ap-southeast-3 | 3.15   | arm64 | arn:aws:lambda:ap-southeast-3:258944054355:layer:AWSSDKPandas-Python315-Arm64:1    |
 +----------------+--------+-------+------------------------------------------------------------------------------------+
-| ap-southeast-4 | 3.10   | x86_64| arn:aws:lambda:ap-southeast-4:945386623051:layer:AWSSDKPandas-Python310:34         |
+| ap-southeast-4 | 3.11   | x86_64| arn:aws:lambda:ap-southeast-4:945386623051:layer:AWSSDKPandas-Python311:34         |
 +----------------+--------+-------+------------------------------------------------------------------------------------+
-| ap-southeast-4 | 3.10   | arm64 | arn:aws:lambda:ap-southeast-4:945386623051:layer:AWSSDKPandas-Python310-Arm64:28   |
+| ap-southeast-4 | 3.11   | arm64 | arn:aws:lambda:ap-southeast-4:945386623051:layer:AWSSDKPandas-Python311-Arm64:29   |
 +----------------+--------+-------+------------------------------------------------------------------------------------+
-| ap-southeast-4 | 3.11   | x86_64| arn:aws:lambda:ap-southeast-4:945386623051:layer:AWSSDKPandas-Python311:33         |
+| ap-southeast-4 | 3.12   | x86_64| arn:aws:lambda:ap-southeast-4:945386623051:layer:AWSSDKPandas-Python312:29         |
 +----------------+--------+-------+------------------------------------------------------------------------------------+
-| ap-southeast-4 | 3.11   | arm64 | arn:aws:lambda:ap-southeast-4:945386623051:layer:AWSSDKPandas-Python311-Arm64:28   |
+| ap-southeast-4 | 3.12   | arm64 | arn:aws:lambda:ap-southeast-4:945386623051:layer:AWSSDKPandas-Python312-Arm64:29   |
 +----------------+--------+-------+------------------------------------------------------------------------------------+
-| ap-southeast-4 | 3.12   | x86_64| arn:aws:lambda:ap-southeast-4:945386623051:layer:AWSSDKPandas-Python312:28         |
+| ap-southeast-4 | 3.13   | x86_64| arn:aws:lambda:ap-southeast-4:945386623051:layer:AWSSDKPandas-Python313:14         |
 +----------------+--------+-------+------------------------------------------------------------------------------------+
-| ap-southeast-4 | 3.12   | arm64 | arn:aws:lambda:ap-southeast-4:945386623051:layer:AWSSDKPandas-Python312-Arm64:28   |
+| ap-southeast-4 | 3.13   | arm64 | arn:aws:lambda:ap-southeast-4:945386623051:layer:AWSSDKPandas-Python313-Arm64:14   |
 +----------------+--------+-------+------------------------------------------------------------------------------------+
-| ap-southeast-4 | 3.13   | x86_64| arn:aws:lambda:ap-southeast-4:945386623051:layer:AWSSDKPandas-Python313:13         |
+| ap-southeast-4 | 3.14   | x86_64| arn:aws:lambda:ap-southeast-4:945386623051:layer:AWSSDKPandas-Python314:9          |
 +----------------+--------+-------+------------------------------------------------------------------------------------+
-| ap-southeast-4 | 3.13   | arm64 | arn:aws:lambda:ap-southeast-4:945386623051:layer:AWSSDKPandas-Python313-Arm64:13   |
+| ap-southeast-4 | 3.14   | arm64 | arn:aws:lambda:ap-southeast-4:945386623051:layer:AWSSDKPandas-Python314-Arm64:9    |
 +----------------+--------+-------+------------------------------------------------------------------------------------+
-| ap-southeast-4 | 3.14   | x86_64| arn:aws:lambda:ap-southeast-4:945386623051:layer:AWSSDKPandas-Python314:8          |
+| ap-southeast-4 | 3.15   | x86_64| arn:aws:lambda:ap-southeast-4:945386623051:layer:AWSSDKPandas-Python315:1          |
 +----------------+--------+-------+------------------------------------------------------------------------------------+
-| ap-southeast-4 | 3.14   | arm64 | arn:aws:lambda:ap-southeast-4:945386623051:layer:AWSSDKPandas-Python314-Arm64:8    |
+| ap-southeast-4 | 3.15   | arm64 | arn:aws:lambda:ap-southeast-4:945386623051:layer:AWSSDKPandas-Python315-Arm64:1    |
 +----------------+--------+-------+------------------------------------------------------------------------------------+
-| ca-west-1      | 3.10   | x86_64| arn:aws:lambda:ca-west-1:941713567376:layer:AWSSDKPandas-Python310:5               |
+| ca-west-1      | 3.11   | x86_64| arn:aws:lambda:ca-west-1:941713567376:layer:AWSSDKPandas-Python311:6               |
 +----------------+--------+-------+------------------------------------------------------------------------------------+
-| ca-west-1      | 3.10   | arm64 | arn:aws:lambda:ca-west-1:941713567376:layer:AWSSDKPandas-Python310-Arm64:5         |
+| ca-west-1      | 3.11   | arm64 | arn:aws:lambda:ca-west-1:941713567376:layer:AWSSDKPandas-Python311-Arm64:6         |
 +----------------+--------+-------+------------------------------------------------------------------------------------+
-| ca-west-1      | 3.11   | x86_64| arn:aws:lambda:ca-west-1:941713567376:layer:AWSSDKPandas-Python311:5               |
+| ca-west-1      | 3.12   | x86_64| arn:aws:lambda:ca-west-1:941713567376:layer:AWSSDKPandas-Python312:6               |
 +----------------+--------+-------+------------------------------------------------------------------------------------+
-| ca-west-1      | 3.11   | arm64 | arn:aws:lambda:ca-west-1:941713567376:layer:AWSSDKPandas-Python311-Arm64:5         |
+| ca-west-1      | 3.12   | arm64 | arn:aws:lambda:ca-west-1:941713567376:layer:AWSSDKPandas-Python312-Arm64:6         |
 +----------------+--------+-------+------------------------------------------------------------------------------------+
-| ca-west-1      | 3.12   | x86_64| arn:aws:lambda:ca-west-1:941713567376:layer:AWSSDKPandas-Python312:5               |
+| ca-west-1      | 3.13   | x86_64| arn:aws:lambda:ca-west-1:941713567376:layer:AWSSDKPandas-Python313:6               |
 +----------------+--------+-------+------------------------------------------------------------------------------------+
-| ca-west-1      | 3.12   | arm64 | arn:aws:lambda:ca-west-1:941713567376:layer:AWSSDKPandas-Python312-Arm64:5         |
+| ca-west-1      | 3.13   | arm64 | arn:aws:lambda:ca-west-1:941713567376:layer:AWSSDKPandas-Python313-Arm64:6         |
 +----------------+--------+-------+------------------------------------------------------------------------------------+
-| ca-west-1      | 3.13   | x86_64| arn:aws:lambda:ca-west-1:941713567376:layer:AWSSDKPandas-Python313:5               |
+| ca-west-1      | 3.14   | x86_64| arn:aws:lambda:ca-west-1:941713567376:layer:AWSSDKPandas-Python314:6               |
 +----------------+--------+-------+------------------------------------------------------------------------------------+
-| ca-west-1      | 3.13   | arm64 | arn:aws:lambda:ca-west-1:941713567376:layer:AWSSDKPandas-Python313-Arm64:5         |
+| ca-west-1      | 3.14   | arm64 | arn:aws:lambda:ca-west-1:941713567376:layer:AWSSDKPandas-Python314-Arm64:6         |
 +----------------+--------+-------+------------------------------------------------------------------------------------+
-| ca-west-1      | 3.14   | x86_64| arn:aws:lambda:ca-west-1:941713567376:layer:AWSSDKPandas-Python314:5               |
+| ca-west-1      | 3.15   | x86_64| arn:aws:lambda:ca-west-1:941713567376:layer:AWSSDKPandas-Python315:1               |
 +----------------+--------+-------+------------------------------------------------------------------------------------+
-| ca-west-1      | 3.14   | arm64 | arn:aws:lambda:ca-west-1:941713567376:layer:AWSSDKPandas-Python314-Arm64:5         |
+| ca-west-1      | 3.15   | arm64 | arn:aws:lambda:ca-west-1:941713567376:layer:AWSSDKPandas-Python315-Arm64:1         |
 +----------------+--------+-------+------------------------------------------------------------------------------------+
-| eu-central-2   | 3.10   | x86_64| arn:aws:lambda:eu-central-2:956415814219:layer:AWSSDKPandas-Python310:34           |
+| eu-central-2   | 3.11   | x86_64| arn:aws:lambda:eu-central-2:956415814219:layer:AWSSDKPandas-Python311:34           |
 +----------------+--------+-------+------------------------------------------------------------------------------------+
-| eu-central-2   | 3.10   | arm64 | arn:aws:lambda:eu-central-2:956415814219:layer:AWSSDKPandas-Python310-Arm64:28     |
+| eu-central-2   | 3.11   | arm64 | arn:aws:lambda:eu-central-2:956415814219:layer:AWSSDKPandas-Python311-Arm64:29     |
 +----------------+--------+-------+------------------------------------------------------------------------------------+
-| eu-central-2   | 3.11   | x86_64| arn:aws:lambda:eu-central-2:956415814219:layer:AWSSDKPandas-Python311:33           |
+| eu-central-2   | 3.12   | x86_64| arn:aws:lambda:eu-central-2:956415814219:layer:AWSSDKPandas-Python312:29           |
 +----------------+--------+-------+------------------------------------------------------------------------------------+
-| eu-central-2   | 3.11   | arm64 | arn:aws:lambda:eu-central-2:956415814219:layer:AWSSDKPandas-Python311-Arm64:28     |
+| eu-central-2   | 3.12   | arm64 | arn:aws:lambda:eu-central-2:956415814219:layer:AWSSDKPandas-Python312-Arm64:29     |
 +----------------+--------+-------+------------------------------------------------------------------------------------+
-| eu-central-2   | 3.12   | x86_64| arn:aws:lambda:eu-central-2:956415814219:layer:AWSSDKPandas-Python312:28           |
+| eu-central-2   | 3.13   | x86_64| arn:aws:lambda:eu-central-2:956415814219:layer:AWSSDKPandas-Python313:14           |
 +----------------+--------+-------+------------------------------------------------------------------------------------+
-| eu-central-2   | 3.12   | arm64 | arn:aws:lambda:eu-central-2:956415814219:layer:AWSSDKPandas-Python312-Arm64:28     |
+| eu-central-2   | 3.13   | arm64 | arn:aws:lambda:eu-central-2:956415814219:layer:AWSSDKPandas-Python313-Arm64:14     |
 +----------------+--------+-------+------------------------------------------------------------------------------------+
-| eu-central-2   | 3.13   | x86_64| arn:aws:lambda:eu-central-2:956415814219:layer:AWSSDKPandas-Python313:13           |
+| eu-central-2   | 3.14   | x86_64| arn:aws:lambda:eu-central-2:956415814219:layer:AWSSDKPandas-Python314:9            |
 +----------------+--------+-------+------------------------------------------------------------------------------------+
-| eu-central-2   | 3.13   | arm64 | arn:aws:lambda:eu-central-2:956415814219:layer:AWSSDKPandas-Python313-Arm64:13     |
+| eu-central-2   | 3.14   | arm64 | arn:aws:lambda:eu-central-2:956415814219:layer:AWSSDKPandas-Python314-Arm64:9      |
 +----------------+--------+-------+------------------------------------------------------------------------------------+
-| eu-central-2   | 3.14   | x86_64| arn:aws:lambda:eu-central-2:956415814219:layer:AWSSDKPandas-Python314:8            |
+| eu-central-2   | 3.15   | x86_64| arn:aws:lambda:eu-central-2:956415814219:layer:AWSSDKPandas-Python315:1            |
 +----------------+--------+-------+------------------------------------------------------------------------------------+
-| eu-central-2   | 3.14   | arm64 | arn:aws:lambda:eu-central-2:956415814219:layer:AWSSDKPandas-Python314-Arm64:8      |
+| eu-central-2   | 3.15   | arm64 | arn:aws:lambda:eu-central-2:956415814219:layer:AWSSDKPandas-Python315-Arm64:1      |
 +----------------+--------+-------+------------------------------------------------------------------------------------+
-| eu-south-1     | 3.10   | x86_64| arn:aws:lambda:eu-south-1:774444163449:layer:AWSSDKPandas-Python310:35             |
+| eu-south-1     | 3.11   | x86_64| arn:aws:lambda:eu-south-1:774444163449:layer:AWSSDKPandas-Python311:35             |
 +----------------+--------+-------+------------------------------------------------------------------------------------+
-| eu-south-1     | 3.10   | arm64 | arn:aws:lambda:eu-south-1:774444163449:layer:AWSSDKPandas-Python310-Arm64:31       |
+| eu-south-1     | 3.11   | arm64 | arn:aws:lambda:eu-south-1:774444163449:layer:AWSSDKPandas-Python311-Arm64:32       |
 +----------------+--------+-------+------------------------------------------------------------------------------------+
-| eu-south-1     | 3.11   | x86_64| arn:aws:lambda:eu-south-1:774444163449:layer:AWSSDKPandas-Python311:34             |
+| eu-south-1     | 3.12   | x86_64| arn:aws:lambda:eu-south-1:774444163449:layer:AWSSDKPandas-Python312:29             |
 +----------------+--------+-------+------------------------------------------------------------------------------------+
-| eu-south-1     | 3.11   | arm64 | arn:aws:lambda:eu-south-1:774444163449:layer:AWSSDKPandas-Python311-Arm64:31       |
+| eu-south-1     | 3.12   | arm64 | arn:aws:lambda:eu-south-1:774444163449:layer:AWSSDKPandas-Python312-Arm64:29       |
 +----------------+--------+-------+------------------------------------------------------------------------------------+
-| eu-south-1     | 3.12   | x86_64| arn:aws:lambda:eu-south-1:774444163449:layer:AWSSDKPandas-Python312:28             |
+| eu-south-1     | 3.13   | x86_64| arn:aws:lambda:eu-south-1:774444163449:layer:AWSSDKPandas-Python313:14             |
 +----------------+--------+-------+------------------------------------------------------------------------------------+
-| eu-south-1     | 3.12   | arm64 | arn:aws:lambda:eu-south-1:774444163449:layer:AWSSDKPandas-Python312-Arm64:28       |
+| eu-south-1     | 3.13   | arm64 | arn:aws:lambda:eu-south-1:774444163449:layer:AWSSDKPandas-Python313-Arm64:14       |
 +----------------+--------+-------+------------------------------------------------------------------------------------+
-| eu-south-1     | 3.13   | x86_64| arn:aws:lambda:eu-south-1:774444163449:layer:AWSSDKPandas-Python313:13             |
+| eu-south-1     | 3.14   | x86_64| arn:aws:lambda:eu-south-1:774444163449:layer:AWSSDKPandas-Python314:9              |
 +----------------+--------+-------+------------------------------------------------------------------------------------+
-| eu-south-1     | 3.13   | arm64 | arn:aws:lambda:eu-south-1:774444163449:layer:AWSSDKPandas-Python313-Arm64:13       |
+| eu-south-1     | 3.14   | arm64 | arn:aws:lambda:eu-south-1:774444163449:layer:AWSSDKPandas-Python314-Arm64:9        |
 +----------------+--------+-------+------------------------------------------------------------------------------------+
-| eu-south-1     | 3.14   | x86_64| arn:aws:lambda:eu-south-1:774444163449:layer:AWSSDKPandas-Python314:8              |
+| eu-south-1     | 3.15   | x86_64| arn:aws:lambda:eu-south-1:774444163449:layer:AWSSDKPandas-Python315:1              |
 +----------------+--------+-------+------------------------------------------------------------------------------------+
-| eu-south-1     | 3.14   | arm64 | arn:aws:lambda:eu-south-1:774444163449:layer:AWSSDKPandas-Python314-Arm64:8        |
+| eu-south-1     | 3.15   | arm64 | arn:aws:lambda:eu-south-1:774444163449:layer:AWSSDKPandas-Python315-Arm64:1        |
 +----------------+--------+-------+------------------------------------------------------------------------------------+
-| eu-south-2     | 3.10   | x86_64| arn:aws:lambda:eu-south-2:982086096842:layer:AWSSDKPandas-Python310:34             |
+| eu-south-2     | 3.11   | x86_64| arn:aws:lambda:eu-south-2:982086096842:layer:AWSSDKPandas-Python311:34             |
 +----------------+--------+-------+------------------------------------------------------------------------------------+
-| eu-south-2     | 3.10   | arm64 | arn:aws:lambda:eu-south-2:982086096842:layer:AWSSDKPandas-Python310-Arm64:28       |
+| eu-south-2     | 3.11   | arm64 | arn:aws:lambda:eu-south-2:982086096842:layer:AWSSDKPandas-Python311-Arm64:29       |
 +----------------+--------+-------+------------------------------------------------------------------------------------+
-| eu-south-2     | 3.11   | x86_64| arn:aws:lambda:eu-south-2:982086096842:layer:AWSSDKPandas-Python311:33             |
+| eu-south-2     | 3.12   | x86_64| arn:aws:lambda:eu-south-2:982086096842:layer:AWSSDKPandas-Python312:29             |
 +----------------+--------+-------+------------------------------------------------------------------------------------+
-| eu-south-2     | 3.11   | arm64 | arn:aws:lambda:eu-south-2:982086096842:layer:AWSSDKPandas-Python311-Arm64:28       |
+| eu-south-2     | 3.12   | arm64 | arn:aws:lambda:eu-south-2:982086096842:layer:AWSSDKPandas-Python312-Arm64:29       |
 +----------------+--------+-------+------------------------------------------------------------------------------------+
-| eu-south-2     | 3.12   | x86_64| arn:aws:lambda:eu-south-2:982086096842:layer:AWSSDKPandas-Python312:28             |
+| eu-south-2     | 3.13   | x86_64| arn:aws:lambda:eu-south-2:982086096842:layer:AWSSDKPandas-Python313:14             |
 +----------------+--------+-------+------------------------------------------------------------------------------------+
-| eu-south-2     | 3.12   | arm64 | arn:aws:lambda:eu-south-2:982086096842:layer:AWSSDKPandas-Python312-Arm64:28       |
+| eu-south-2     | 3.13   | arm64 | arn:aws:lambda:eu-south-2:982086096842:layer:AWSSDKPandas-Python313-Arm64:14       |
 +----------------+--------+-------+------------------------------------------------------------------------------------+
-| eu-south-2     | 3.13   | x86_64| arn:aws:lambda:eu-south-2:982086096842:layer:AWSSDKPandas-Python313:13             |
+| eu-south-2     | 3.14   | x86_64| arn:aws:lambda:eu-south-2:982086096842:layer:AWSSDKPandas-Python314:9              |
 +----------------+--------+-------+------------------------------------------------------------------------------------+
-| eu-south-2     | 3.13   | arm64 | arn:aws:lambda:eu-south-2:982086096842:layer:AWSSDKPandas-Python313-Arm64:13       |
+| eu-south-2     | 3.14   | arm64 | arn:aws:lambda:eu-south-2:982086096842:layer:AWSSDKPandas-Python314-Arm64:9        |
 +----------------+--------+-------+------------------------------------------------------------------------------------+
-| eu-south-2     | 3.14   | x86_64| arn:aws:lambda:eu-south-2:982086096842:layer:AWSSDKPandas-Python314:8              |
+| eu-south-2     | 3.15   | x86_64| arn:aws:lambda:eu-south-2:982086096842:layer:AWSSDKPandas-Python315:1              |
 +----------------+--------+-------+------------------------------------------------------------------------------------+
-| eu-south-2     | 3.14   | arm64 | arn:aws:lambda:eu-south-2:982086096842:layer:AWSSDKPandas-Python314-Arm64:8        |
+| eu-south-2     | 3.15   | arm64 | arn:aws:lambda:eu-south-2:982086096842:layer:AWSSDKPandas-Python315-Arm64:1        |
 +----------------+--------+-------+------------------------------------------------------------------------------------+
-| il-central-1   | 3.10   | x86_64| arn:aws:lambda:il-central-1:263840725265:layer:AWSSDKPandas-Python310:32           |
+| il-central-1   | 3.11   | x86_64| arn:aws:lambda:il-central-1:263840725265:layer:AWSSDKPandas-Python311:33           |
 +----------------+--------+-------+------------------------------------------------------------------------------------+
-| il-central-1   | 3.10   | arm64 | arn:aws:lambda:il-central-1:263840725265:layer:AWSSDKPandas-Python310-Arm64:28     |
+| il-central-1   | 3.11   | arm64 | arn:aws:lambda:il-central-1:263840725265:layer:AWSSDKPandas-Python311-Arm64:29     |
 +----------------+--------+-------+------------------------------------------------------------------------------------+
-| il-central-1   | 3.11   | x86_64| arn:aws:lambda:il-central-1:263840725265:layer:AWSSDKPandas-Python311:32           |
+| il-central-1   | 3.12   | x86_64| arn:aws:lambda:il-central-1:263840725265:layer:AWSSDKPandas-Python312:29           |
 +----------------+--------+-------+------------------------------------------------------------------------------------+
-| il-central-1   | 3.11   | arm64 | arn:aws:lambda:il-central-1:263840725265:layer:AWSSDKPandas-Python311-Arm64:28     |
+| il-central-1   | 3.12   | arm64 | arn:aws:lambda:il-central-1:263840725265:layer:AWSSDKPandas-Python312-Arm64:29     |
 +----------------+--------+-------+------------------------------------------------------------------------------------+
-| il-central-1   | 3.12   | x86_64| arn:aws:lambda:il-central-1:263840725265:layer:AWSSDKPandas-Python312:28           |
+| il-central-1   | 3.13   | x86_64| arn:aws:lambda:il-central-1:263840725265:layer:AWSSDKPandas-Python313:14           |
 +----------------+--------+-------+------------------------------------------------------------------------------------+
-| il-central-1   | 3.12   | arm64 | arn:aws:lambda:il-central-1:263840725265:layer:AWSSDKPandas-Python312-Arm64:28     |
+| il-central-1   | 3.13   | arm64 | arn:aws:lambda:il-central-1:263840725265:layer:AWSSDKPandas-Python313-Arm64:14     |
 +----------------+--------+-------+------------------------------------------------------------------------------------+
-| il-central-1   | 3.13   | x86_64| arn:aws:lambda:il-central-1:263840725265:layer:AWSSDKPandas-Python313:13           |
+| il-central-1   | 3.14   | x86_64| arn:aws:lambda:il-central-1:263840725265:layer:AWSSDKPandas-Python314:9            |
 +----------------+--------+-------+------------------------------------------------------------------------------------+
-| il-central-1   | 3.13   | arm64 | arn:aws:lambda:il-central-1:263840725265:layer:AWSSDKPandas-Python313-Arm64:13     |
+| il-central-1   | 3.14   | arm64 | arn:aws:lambda:il-central-1:263840725265:layer:AWSSDKPandas-Python314-Arm64:9      |
 +----------------+--------+-------+------------------------------------------------------------------------------------+
-| il-central-1   | 3.14   | x86_64| arn:aws:lambda:il-central-1:263840725265:layer:AWSSDKPandas-Python314:8            |
+| il-central-1   | 3.15   | x86_64| arn:aws:lambda:il-central-1:263840725265:layer:AWSSDKPandas-Python315:1            |
 +----------------+--------+-------+------------------------------------------------------------------------------------+
-| il-central-1   | 3.14   | arm64 | arn:aws:lambda:il-central-1:263840725265:layer:AWSSDKPandas-Python314-Arm64:8      |
+| il-central-1   | 3.15   | arm64 | arn:aws:lambda:il-central-1:263840725265:layer:AWSSDKPandas-Python315-Arm64:1      |
 +----------------+--------+-------+------------------------------------------------------------------------------------+
-| me-central-1   | 3.10   | x86_64| arn:aws:lambda:me-central-1:593833071574:layer:AWSSDKPandas-Python310:34           |
+| me-central-1   | 3.11   | x86_64| arn:aws:lambda:me-central-1:593833071574:layer:AWSSDKPandas-Python311:33           |
 +----------------+--------+-------+------------------------------------------------------------------------------------+
-| me-central-1   | 3.10   | arm64 | arn:aws:lambda:me-central-1:593833071574:layer:AWSSDKPandas-Python310-Arm64:28     |
+| me-central-1   | 3.11   | arm64 | arn:aws:lambda:me-central-1:593833071574:layer:AWSSDKPandas-Python311-Arm64:29     |
 +----------------+--------+-------+------------------------------------------------------------------------------------+
-| me-central-1   | 3.11   | x86_64| arn:aws:lambda:me-central-1:593833071574:layer:AWSSDKPandas-Python311:32           |
+| me-central-1   | 3.12   | x86_64| arn:aws:lambda:me-central-1:593833071574:layer:AWSSDKPandas-Python312:29           |
 +----------------+--------+-------+------------------------------------------------------------------------------------+
-| me-central-1   | 3.11   | arm64 | arn:aws:lambda:me-central-1:593833071574:layer:AWSSDKPandas-Python311-Arm64:28     |
+| me-central-1   | 3.12   | arm64 | arn:aws:lambda:me-central-1:593833071574:layer:AWSSDKPandas-Python312-Arm64:29     |
 +----------------+--------+-------+------------------------------------------------------------------------------------+
-| me-central-1   | 3.12   | x86_64| arn:aws:lambda:me-central-1:593833071574:layer:AWSSDKPandas-Python312:28           |
+| me-central-1   | 3.13   | x86_64| arn:aws:lambda:me-central-1:593833071574:layer:AWSSDKPandas-Python313:14           |
 +----------------+--------+-------+------------------------------------------------------------------------------------+
-| me-central-1   | 3.12   | arm64 | arn:aws:lambda:me-central-1:593833071574:layer:AWSSDKPandas-Python312-Arm64:28     |
+| me-central-1   | 3.13   | arm64 | arn:aws:lambda:me-central-1:593833071574:layer:AWSSDKPandas-Python313-Arm64:14     |
 +----------------+--------+-------+------------------------------------------------------------------------------------+
-| me-central-1   | 3.13   | x86_64| arn:aws:lambda:me-central-1:593833071574:layer:AWSSDKPandas-Python313:13           |
+| me-central-1   | 3.14   | x86_64| arn:aws:lambda:me-central-1:593833071574:layer:AWSSDKPandas-Python314:9            |
 +----------------+--------+-------+------------------------------------------------------------------------------------+
-| me-central-1   | 3.13   | arm64 | arn:aws:lambda:me-central-1:593833071574:layer:AWSSDKPandas-Python313-Arm64:13     |
+| me-central-1   | 3.14   | arm64 | arn:aws:lambda:me-central-1:593833071574:layer:AWSSDKPandas-Python314-Arm64:9      |
 +----------------+--------+-------+------------------------------------------------------------------------------------+
-| me-central-1   | 3.14   | x86_64| arn:aws:lambda:me-central-1:593833071574:layer:AWSSDKPandas-Python314:8            |
+| me-central-1   | 3.15   | x86_64| arn:aws:lambda:me-central-1:593833071574:layer:AWSSDKPandas-Python315:1            |
 +----------------+--------+-------+------------------------------------------------------------------------------------+
-| me-central-1   | 3.14   | arm64 | arn:aws:lambda:me-central-1:593833071574:layer:AWSSDKPandas-Python314-Arm64:8      |
+| me-central-1   | 3.15   | arm64 | arn:aws:lambda:me-central-1:593833071574:layer:AWSSDKPandas-Python315-Arm64:1      |
 +----------------+--------+-------+------------------------------------------------------------------------------------+
-| cn-north-1     | 3.10   | x86_64| arn:aws-cn:lambda:cn-north-1:406640652441:layer:AWSSDKPandas-Python310:30          |
+| cn-north-1     | 3.11   | x86_64| arn:aws-cn:lambda:cn-north-1:406640652441:layer:AWSSDKPandas-Python311:29          |
 +----------------+--------+-------+------------------------------------------------------------------------------------+
-| cn-north-1     | 3.10   | arm64 | arn:aws-cn:lambda:cn-north-1:406640652441:layer:AWSSDKPandas-Python310-Arm64:12    |
+| cn-north-1     | 3.11   | arm64 | arn:aws-cn:lambda:cn-north-1:406640652441:layer:AWSSDKPandas-Python311-Arm64:13    |
 +----------------+--------+-------+------------------------------------------------------------------------------------+
-| cn-north-1     | 3.11   | x86_64| arn:aws-cn:lambda:cn-north-1:406640652441:layer:AWSSDKPandas-Python311:28          |
+| cn-north-1     | 3.12   | x86_64| arn:aws-cn:lambda:cn-north-1:406640652441:layer:AWSSDKPandas-Python312:13          |
 +----------------+--------+-------+------------------------------------------------------------------------------------+
-| cn-north-1     | 3.11   | arm64 | arn:aws-cn:lambda:cn-north-1:406640652441:layer:AWSSDKPandas-Python311-Arm64:12    |
+| cn-north-1     | 3.12   | arm64 | arn:aws-cn:lambda:cn-north-1:406640652441:layer:AWSSDKPandas-Python312-Arm64:13    |
 +----------------+--------+-------+------------------------------------------------------------------------------------+
-| cn-north-1     | 3.12   | x86_64| arn:aws-cn:lambda:cn-north-1:406640652441:layer:AWSSDKPandas-Python312:12          |
+| cn-north-1     | 3.13   | x86_64| arn:aws-cn:lambda:cn-north-1:406640652441:layer:AWSSDKPandas-Python313:13          |
 +----------------+--------+-------+------------------------------------------------------------------------------------+
-| cn-north-1     | 3.12   | arm64 | arn:aws-cn:lambda:cn-north-1:406640652441:layer:AWSSDKPandas-Python312-Arm64:12    |
+| cn-north-1     | 3.13   | arm64 | arn:aws-cn:lambda:cn-north-1:406640652441:layer:AWSSDKPandas-Python313-Arm64:13    |
 +----------------+--------+-------+------------------------------------------------------------------------------------+
-| cn-north-1     | 3.13   | x86_64| arn:aws-cn:lambda:cn-north-1:406640652441:layer:AWSSDKPandas-Python313:12          |
+| cn-north-1     | 3.14   | x86_64| arn:aws-cn:lambda:cn-north-1:406640652441:layer:AWSSDKPandas-Python314:8           |
 +----------------+--------+-------+------------------------------------------------------------------------------------+
-| cn-north-1     | 3.13   | arm64 | arn:aws-cn:lambda:cn-north-1:406640652441:layer:AWSSDKPandas-Python313-Arm64:12    |
+| cn-north-1     | 3.14   | arm64 | arn:aws-cn:lambda:cn-north-1:406640652441:layer:AWSSDKPandas-Python314-Arm64:8     |
 +----------------+--------+-------+------------------------------------------------------------------------------------+
-| cn-north-1     | 3.14   | x86_64| arn:aws-cn:lambda:cn-north-1:406640652441:layer:AWSSDKPandas-Python314:7           |
+| cn-north-1     | 3.15   | x86_64| arn:aws-cn:lambda:cn-north-1:406640652441:layer:AWSSDKPandas-Python315:1           |
 +----------------+--------+-------+------------------------------------------------------------------------------------+
-| cn-north-1     | 3.14   | arm64 | arn:aws-cn:lambda:cn-north-1:406640652441:layer:AWSSDKPandas-Python314-Arm64:7     |
+| cn-north-1     | 3.15   | arm64 | arn:aws-cn:lambda:cn-north-1:406640652441:layer:AWSSDKPandas-Python315-Arm64:1     |
 +----------------+--------+-------+------------------------------------------------------------------------------------+
-| cn-northwest-1 | 3.10   | x86_64| arn:aws-cn:lambda:cn-northwest-1:406640652441:layer:AWSSDKPandas-Python310:28      |
+| cn-northwest-1 | 3.11   | x86_64| arn:aws-cn:lambda:cn-northwest-1:406640652441:layer:AWSSDKPandas-Python311:28      |
 +----------------+--------+-------+------------------------------------------------------------------------------------+
-| cn-northwest-1 | 3.10   | arm64 | arn:aws-cn:lambda:cn-northwest-1:406640652441:layer:AWSSDKPandas-Python310-Arm64:12|
+| cn-northwest-1 | 3.11   | arm64 | arn:aws-cn:lambda:cn-northwest-1:406640652441:layer:AWSSDKPandas-Python311-Arm64:13|
 +----------------+--------+-------+------------------------------------------------------------------------------------+
-| cn-northwest-1 | 3.11   | x86_64| arn:aws-cn:lambda:cn-northwest-1:406640652441:layer:AWSSDKPandas-Python311:27      |
+| cn-northwest-1 | 3.12   | x86_64| arn:aws-cn:lambda:cn-northwest-1:406640652441:layer:AWSSDKPandas-Python312:13      |
 +----------------+--------+-------+------------------------------------------------------------------------------------+
-| cn-northwest-1 | 3.11   | arm64 | arn:aws-cn:lambda:cn-northwest-1:406640652441:layer:AWSSDKPandas-Python311-Arm64:12|
+| cn-northwest-1 | 3.12   | arm64 | arn:aws-cn:lambda:cn-northwest-1:406640652441:layer:AWSSDKPandas-Python312-Arm64:13|
 +----------------+--------+-------+------------------------------------------------------------------------------------+
-| cn-northwest-1 | 3.12   | x86_64| arn:aws-cn:lambda:cn-northwest-1:406640652441:layer:AWSSDKPandas-Python312:12      |
+| cn-northwest-1 | 3.13   | x86_64| arn:aws-cn:lambda:cn-northwest-1:406640652441:layer:AWSSDKPandas-Python313:13      |
 +----------------+--------+-------+------------------------------------------------------------------------------------+
-| cn-northwest-1 | 3.12   | arm64 | arn:aws-cn:lambda:cn-northwest-1:406640652441:layer:AWSSDKPandas-Python312-Arm64:12|
+| cn-northwest-1 | 3.13   | arm64 | arn:aws-cn:lambda:cn-northwest-1:406640652441:layer:AWSSDKPandas-Python313-Arm64:13|
 +----------------+--------+-------+------------------------------------------------------------------------------------+
-| cn-northwest-1 | 3.13   | x86_64| arn:aws-cn:lambda:cn-northwest-1:406640652441:layer:AWSSDKPandas-Python313:12      |
+| cn-northwest-1 | 3.14   | x86_64| arn:aws-cn:lambda:cn-northwest-1:406640652441:layer:AWSSDKPandas-Python314:8       |
 +----------------+--------+-------+------------------------------------------------------------------------------------+
-| cn-northwest-1 | 3.13   | arm64 | arn:aws-cn:lambda:cn-northwest-1:406640652441:layer:AWSSDKPandas-Python313-Arm64:12|
+| cn-northwest-1 | 3.14   | arm64 | arn:aws-cn:lambda:cn-northwest-1:406640652441:layer:AWSSDKPandas-Python314-Arm64:8 |
 +----------------+--------+-------+------------------------------------------------------------------------------------+
-| cn-northwest-1 | 3.14   | x86_64| arn:aws-cn:lambda:cn-northwest-1:406640652441:layer:AWSSDKPandas-Python314:7       |
+| cn-northwest-1 | 3.15   | x86_64| arn:aws-cn:lambda:cn-northwest-1:406640652441:layer:AWSSDKPandas-Python315:1       |
 +----------------+--------+-------+------------------------------------------------------------------------------------+
-| cn-northwest-1 | 3.14   | arm64 | arn:aws-cn:lambda:cn-northwest-1:406640652441:layer:AWSSDKPandas-Python314-Arm64:7 |
+| cn-northwest-1 | 3.15   | arm64 | arn:aws-cn:lambda:cn-northwest-1:406640652441:layer:AWSSDKPandas-Python315-Arm64:1 |
 +----------------+--------+-------+------------------------------------------------------------------------------------+
