@@ -1,4 +1,5 @@
 import datetime
+import uuid
 
 import numpy as np
 import pandas as pd
@@ -446,3 +447,20 @@ def test_struct_field_name_breakout_is_caught_at_ddl_emission():
 def test_validate_athena_ddl_type_rejects_structural_injection(type_str):
     with pytest.raises(InvalidArgumentValue):
         validate_athena_ddl_type("col", type_str)
+
+
+def test_pyarrow_types_from_pandas_maps_uuid_objects_to_string() -> None:
+    df = pd.DataFrame({"id": [uuid.uuid4(), uuid.uuid4()], "name": ["a", "b"]})
+    types = _data_types.pyarrow_types_from_pandas(df=df, index=False)
+    assert types["id"] == pa.string()
+    assert (
+        _data_types.database_types_from_pandas(
+            df=df,
+            index=False,
+            dtype=None,
+            varchar_lengths_default=255,
+            varchar_lengths=None,
+            converter_func=_data_types.pyarrow2mysql,
+        )["id"]
+        == "VARCHAR(255)"
+    )

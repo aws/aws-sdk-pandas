@@ -921,7 +921,16 @@ def test_athena_timestamp_overflow(athena_workgroup):
     df_overflow_fix.c0.values[0] == df2.c0.values[0]
 
 
-@pytest.mark.parametrize("file_format", ["ORC", "PARQUET", "AVRO", "JSON", "TEXTFILE"])
+@pytest.mark.parametrize(
+    "file_format",
+    [
+        pytest.param("ORC", marks=pytest.mark.skip_on_duckdb(reason="ORC output")),
+        "PARQUET",
+        "AVRO",
+        "JSON",
+        pytest.param("TEXTFILE", marks=pytest.mark.skip_on_duckdb(reason="TEXTFILE output")),
+    ],
+)
 @pytest.mark.parametrize("partitioned_by", [None, ["c1", "c2"]])
 def test_unload(path, glue_table, glue_database, file_format, partitioned_by, athena_workgroup):
     df = pd.DataFrame({"c0": [0, 1, 2], "c1": [0, 1, 2], "c2": [0, 1, 2]})
