@@ -147,37 +147,62 @@ This option provides the ability to use semantic versions (i.e. library version)
      - Layer for ``Python 3.14.x`` runtimes
 
 
-Here is an example of how to create and use the AWS SDK for pandas Lambda layer in your CDK app:
+The following AWS CDK v2 stack attaches the Python 3.12 layer to a Lambda
+function. In the Serverless Application Repository, choose a published semantic
+version of the Python 3.12 application from the table above. In that version's
+SAM template, find the key under ``Outputs`` whose value is the layer version ARN
+for your function's architecture. Supply that key as ``layer_arn_output``.
 
 .. code-block:: python
 
-    from aws_cdk import core, aws_sam as sam, aws_lambda
+    from aws_cdk import Stack, aws_lambda, aws_sam as sam
+    from constructs import Construct
 
-    class AWSSDKPandasApp(core.Construct):
-      def __init__(self, scope: core.Construct, id_: str):
-        super.__init__(scope,id)
 
-        aws_sdk_pandas_layer = sam.CfnApplication(
-          self,
-          "awssdkpandas-layer",
-          location=sam.CfnApplication.ApplicationLocationProperty(
-            application_id="arn:aws:serverlessrepo:us-east-1:336392948345:applications/aws-sdk-pandas-layer-py3-8",
-            semantic_version="3.0.0",  # Get the latest version from https://serverlessrepo.aws.amazon.com/applications
-          ),
-        )
+    class AWSSDKPandasStack(Stack):
+        def __init__(
+            self,
+            scope: Construct,
+            construct_id: str,
+            *,
+            semantic_version: str,
+            layer_arn_output: str,
+        ) -> None:
+            super().__init__(scope, construct_id)
+            self.add_transform("AWS::Serverless-2016-10-31")
 
-        aws_sdk_pandas_layer_arn = aws_sdk_pandas_layer.get_att("Outputs.WranglerLayer38Arn").to_string()
-        aws_sdk_pandas_layer_version = aws_lambda.LayerVersion.from_layer_version_arn(self, "awssdkpandas-layer-version", aws_sdk_pandas_layer_arn)
+            application = sam.CfnApplication(
+                self,
+                "PandasLayerApplication",
+                location=sam.CfnApplication.ApplicationLocationProperty(
+                    application_id=(
+                        "arn:aws:serverlessrepo:us-east-1:336392948345:"
+                        "applications/aws-sdk-pandas-layer-py3-12"
+                    ),
+                    semantic_version=semantic_version,
+                ),
+            )
+            layer = aws_lambda.LayerVersion.from_layer_version_arn(
+                self,
+                "PandasLayer",
+                application.get_att(f"Outputs.{layer_arn_output}").to_string(),
+            )
+            aws_lambda.Function(
+                self,
+                "PandasFunction",
+                runtime=aws_lambda.Runtime.PYTHON_3_12,
+                architecture=aws_lambda.Architecture.X86_64,
+                code=aws_lambda.Code.from_inline(
+                    "import awswrangler\n"
+                    "def handler(event, context):\n"
+                    "    return {'version': awswrangler.__version__}\n"
+                ),
+                handler="index.handler",
+                layers=[layer],
+            )
 
-        aws_lambda.Function(
-          self,
-          "awssdkpandas-function",
-          runtime=aws_lambda.Runtime.PYTHON_3_8,
-          function_name="sample-awssdk-pandas-lambda-function",
-          code=aws_lambda.Code.from_asset("./src/awssdk-pandas-lambda"),
-          handler='lambda_function.lambda_handler',
-          layers=[aws_sdk_pandas_layer_version]
-        )
+The function above uses ``x86_64``. If you change the architecture, use the layer
+output for the same architecture.
 
 AWS Glue Python Shell Jobs
 --------------------------
