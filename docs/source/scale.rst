@@ -7,21 +7,31 @@ Head to our `tutorial <https://github.com/aws/aws-sdk-pandas/blob/main/tutorials
 Getting Started
 ----------------
 
-Install the library with the these two optional dependencies to enable distributed mode:
+Use Python 3.11 through 3.14 for the Ray and Modin setup:
 
-    >>> pip install "awswrangler[ray,modin]"
+.. code-block:: sh
 
-Once installed, you can use the library in your code as usual:
+    pip install "awswrangler[ray,modin]"
+
+On Python 3.15, the ``ray`` extra skips installing Ray, so a successful installation
+does not enable distributed execution. Use Python 3.11 through 3.14 to follow
+this guide, or use the standard ``awswrangler`` installation for single-process
+workloads on Python 3.15.
+
+By default, SDK for pandas selects the execution engine and memory format
+independently. It selects Ray as the engine if Ray is installed and Modin as the
+memory format if Modin is installed. Without those packages it defaults to
+Python and pandas, respectively. The ``WR_ENGINE`` and ``WR_MEMORY_FORMAT``
+environment variables can override those defaults.
+
+To confirm that both Ray and Modin are active, run:
 
     >>> import awswrangler as wr
-
-At import, SDK for pandas checks if ``ray`` and ``modin`` are in the installation path and enables distributed mode.
-To confirm that you are in distributed mode, run:
 
     >>> print(f"Execution Engine: {wr.engine.get()}")
     >>> print(f"Memory Format: {wr.memory_format.get()}")
 
-which show that both Ray and Modin are enabled as an execution engine and memory format, respectively.
+The commands should print ``EngineEnum.RAY`` and ``MemoryFormatEnum.MODIN``, respectively.
 You can switch back to non-distributed mode at any point (See `Switching modes <scale.rst#switching-modes>`__ below).
 
 Initialization of the Ray cluster is lazy and only triggered when the first distributed API is executed.

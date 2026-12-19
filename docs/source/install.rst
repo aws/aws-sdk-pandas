@@ -30,7 +30,10 @@ AWS SDK for pandas can also run your workflows at scale by leveraging `modin <ht
 
     >>> pip install "awswrangler[modin,ray]"
 
-As a result existing scripts can run on significantly larger datasets with no code rewrite.
+The distributed setup requires Python 3.11 through 3.14. On Python 3.15, the
+``ray`` extra skips installing Ray. For single-process workloads on Python 3.15,
+install ``awswrangler`` without the distributed extras. See :doc:`scale` to verify
+which execution engine and memory format are active.
 
 Optional dependencies
 ---------------------
