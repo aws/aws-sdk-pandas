@@ -226,10 +226,10 @@ def test_additional_kwargs(path, kms_key_id, s3_additional_kwargs, use_threads):
         assert desc.get("ServerSideEncryption") == "AES256"
 
 
-def test_pyarrow(path, glue_table, glue_database):
+def test_pyarrow(path, glue_table, glue_database, athena_workgroup):
     df = get_df_list()
     wr.s3.to_parquet(df, path, dataset=True, database=glue_database, table=glue_table)
-    df2 = wr.athena.read_sql_table(database=glue_database, table=glue_table)
+    df2 = wr.athena.read_sql_table(database=glue_database, table=glue_table, workgroup=athena_workgroup)
     ensure_data_types(df2, has_list=True)
     assert df2.shape == (3, 19)
     assert df.iint8.sum() == df2.iint8.sum()

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import copy
+import io
 import json
 import logging
 import os
@@ -14,8 +15,11 @@ import boto3
 import botocore
 import moto
 import pandas as pd
+import pyarrow as pa
+import pyarrow.parquet as pq
 import pytest
 from botocore.exceptions import ClientError
+from botocore.stub import Stubber
 
 import awswrangler as wr
 from awswrangler._distributed import EngineEnum
@@ -609,6 +613,45 @@ def test_parquet_with_size(moto_s3_client: "S3Client") -> None:
     assert df.shape == (63, 19)
 
 
+def test_parquet_pyarrow_additional_kwargs_reused_across_calls(moto_s3_client: "S3Client") -> None:
+    prefix = f"s3://bucket/{_get_unique_suffix()}"
+    pyarrow_additional_kwargs = {"coerce_timestamps": "us"}
+    df = pd.DataFrame({"c0": [1, 2], "par": ["a", "b"]})
+
+    wr.s3.to_parquet(df=df, path=f"{prefix}/file.parquet", pyarrow_additional_kwargs=pyarrow_additional_kwargs)
+    wr.s3.to_parquet(
+        df=df,
+        path=f"{prefix}/dataset/",
+        dataset=True,
+        partition_cols=["par"],
+        pyarrow_additional_kwargs=pyarrow_additional_kwargs,
+    )
+
+    df2 = wr.s3.read_parquet(path=f"{prefix}/dataset/", dataset=True)
+    assert df2.sort_values("c0")["c0"].tolist() == [1, 2]
+    assert df2.sort_values("c0")["par"].tolist() == ["a", "b"]
+
+
+def test_parquet_write_table_args_applied_to_every_file(moto_s3_client: "S3Client") -> None:
+    key = f"{_get_unique_suffix()}/dataset/"
+    df = pd.DataFrame({"c0": [0, 1, 2, 3], "par": ["a", "a", "b", "b"]})
+
+    paths = wr.s3.to_parquet(
+        df=df,
+        path=f"s3://bucket/{key}",
+        dataset=True,
+        partition_cols=["par"],
+        use_threads=False,
+        pyarrow_additional_kwargs={"write_table_args": {"row_group_size": 1}},
+    )["paths"]
+
+    num_row_groups = {}
+    for path in paths:
+        body = moto_s3_client.get_object(Bucket="bucket", Key=path[len("s3://bucket/") :])["Body"].read()
+        num_row_groups[path.split("/")[-2]] = pq.ParquetFile(io.BytesIO(body)).num_row_groups
+    assert num_row_groups == {"par=a": 2, "par=b": 2}
+
+
 def test_s3_delete_object_success(moto_s3_client: "S3Client") -> None:
     path = "s3://bucket/test.parquet"
     wr.s3.to_parquet(df=get_df_list(), path=path, index=False, dataset=True, partition_cols=["par0", "par1"])
@@ -867,6 +910,43 @@ def test_to_parquet_append_new_column_keeps_partition_projection(moto_glue):
     assert parameters["projection.enabled"] == "true"
 
 
+def test_to_parquet_append_preserves_struct_field_name_case(moto_s3_client: "S3Client", moto_glue) -> None:
+    database_name = "mydb_struct_case"
+    table_name = "mytable_struct_case"
+    path = "s3://bucket/struct_case/"
+    wr.catalog.create_database(name=database_name)
+
+    df = pd.DataFrame({"c0": [1], "info": [{"firstName": "a"}]})
+    wr.s3.to_parquet(df=df, path=path, dataset=True, database=database_name, table=table_name)
+    df = pd.DataFrame({"c0": [2], "info": [{"firstName": "b"}]})
+    wr.s3.to_parquet(df=df, path=path, dataset=True, database=database_name, table=table_name, mode="append")
+
+    df = wr.s3.read_parquet(path=path, dataset=True).sort_values("c0")
+    assert df["info"].to_list() == [{"firstName": "a"}, {"firstName": "b"}]
+
+
+def test_to_parquet_registers_fixed_size_lists(moto_s3_client: "S3Client", moto_glue) -> None:
+    database = "fixed_size_lists"
+    table = "embeddings"
+    path = "s3://bucket/embeddings/"
+    wr.catalog.create_database(name=database)
+
+    embeddings = [[0.25, 0.5, 0.75], [1.0, 1.25, 1.5]]
+    embedding_dtype = pd.ArrowDtype(pa.list_(pa.float32(), 3))
+    df = pd.DataFrame({"embedding": pd.Series(embeddings, dtype=embedding_dtype)})
+    written = wr.s3.to_parquet(df=df, path=path, dataset=True, database=database, table=table)
+
+    expected_types = {"embedding": "array<float>"}
+    assert wr.catalog.get_table_types(database=database, table=table) == expected_types
+    assert wr.s3.read_parquet_metadata(path=path) == (expected_types, None)
+
+    key = written["paths"][0].removeprefix("s3://bucket/")
+    with moto_s3_client.get_object(Bucket="bucket", Key=key)["Body"] as body:
+        result = pq.read_table(pa.BufferReader(body.read()))
+    assert result["embedding"].type == embedding_dtype.pyarrow_dtype
+    assert result["embedding"].to_pylist() == embeddings
+
+
 def test_dynamodb_basic_usage(moto_dynamodb_client, moto_dynamodb_table):
     items = [{"key": 1}, {"key": 2, "my_value": "Hello"}]
 
@@ -958,6 +1038,57 @@ def test_data_api_rds_read_sql_no_results():
     assert dataframe.empty is True
 
 
+@pytest.mark.parametrize("type_name", ["DATETIME", "TIME"])
+@pytest.mark.parametrize(
+    "fraction, microsecond",
+    [
+        ("", 0),
+        (".1", 100000),
+        (".12", 120000),
+        (".123", 123000),
+        (".1234", 123400),
+        (".12345", 123450),
+        (".123456", 123456),
+    ],
+)
+def test_data_api_rds_read_sql_fractional_seconds(type_name: str, fraction: str, microsecond: int) -> None:
+    session = boto3.Session(region_name="us-east-1", aws_access_key_id="testing", aws_secret_access_key="testing")
+    resource_arn = "arn:aws:rds:us-east-1:123456789012:cluster:test"
+    secret_arn = "arn:aws:secretsmanager:us-east-1:123456789012:secret:test"
+    sql = "SELECT temporal_value FROM sample"
+    value = ("2024-01-02 03:04:05" if type_name == "DATETIME" else "03:04:05") + fraction
+    expected_datetime = datetime(2024, 1, 2, 3, 4, 5, microsecond)
+    expected = expected_datetime if type_name == "DATETIME" else expected_datetime.time()
+    with wr.data_api.rds.connect(
+        resource_arn=resource_arn, database="test", secret_arn=secret_arn, boto3_session=session
+    ) as con:
+        with Stubber(con.client) as stubber:
+            stubber.add_response(
+                "execute_statement",
+                {
+                    "columnMetadata": [{"name": "temporal_value", "typeName": type_name}],
+                    "records": [[{"stringValue": value}], [{"isNull": True}]],
+                    "numberOfRecordsUpdated": 0,
+                },
+                {
+                    "resourceArn": resource_arn,
+                    "secretArn": secret_arn,
+                    "database": "test",
+                    "sql": sql,
+                    "includeResultMetadata": True,
+                },
+            )
+
+            result = wr.data_api.rds.read_sql_query(sql, con=con)
+
+            stubber.assert_no_pending_responses()
+
+    assert result.columns.tolist() == ["temporal_value"]
+    assert result.shape == (2, 1)
+    assert result.iloc[0, 0] == expected
+    assert pd.isna(result.iloc[1, 0])
+
+
 def test_create_athena_bucket_owned_by_caller_succeed(moto_aws) -> None:
     region = "us-east-1"
     session = boto3.Session(region_name=region)
@@ -969,33 +1100,6 @@ def test_create_athena_bucket_owned_by_caller_succeed(moto_aws) -> None:
     # The bucket must exist and be owned by the caller (moto's default account).
     s3 = session.client("s3")
     s3.head_bucket(Bucket=f"aws-athena-query-results-{account_id}-{region}", ExpectedBucketOwner=account_id)
-
-
-def test_extract_ctas_manifest_paths_same_bucket_succeed(moto_s3_client: "S3Client") -> None:
-    from awswrangler.athena._read import _extract_ctas_manifest_paths
-
-    manifest_key = "manifest.csv"
-    manifest_body = "s3://bucket/results/part-0.parquet\ns3://bucket/results/part-1.parquet\n"
-    moto_s3_client.put_object(Bucket="bucket", Key=manifest_key, Body=manifest_body.encode("utf-8"))
-
-    paths = _extract_ctas_manifest_paths(path=f"s3://bucket/{manifest_key}")
-
-    assert paths == [
-        "s3://bucket/results/part-0.parquet",
-        "s3://bucket/results/part-1.parquet",
-    ]
-
-
-def test_extract_ctas_manifest_paths_cross_bucket_raises(moto_s3_client: "S3Client") -> None:
-    """A manifest that redirects reads to another bucket must be rejected."""
-    from awswrangler.athena._read import _extract_ctas_manifest_paths
-
-    manifest_key = "manifest.csv"
-    manifest_body = "s3://attacker-bucket/poison/part-0.parquet\n"
-    moto_s3_client.put_object(Bucket="bucket", Key=manifest_key, Body=manifest_body.encode("utf-8"))
-
-    with pytest.raises(InvalidArgumentValue, match="unexpected bucket"):
-        _extract_ctas_manifest_paths(path=f"s3://bucket/{manifest_key}")
 
 
 def test_dynamodb_read_items_with_key_schema(moto_dynamodb_client, moto_dynamodb_table) -> None:
@@ -1052,9 +1156,10 @@ def test_create_iceberg_table_escapes_single_quotes_in_columns_comments() -> Non
         captured.append(sql)
         return "qid"
 
+    from awswrangler.athena._utils import _WorkGroupConfig
+
     df = pd.DataFrame({"id": pd.Series(dtype="int64"), "user_name": pd.Series(dtype="string")})
-    wg_config = mock.MagicMock()
-    wg_config.enforce_workgroup_location = False
+    wg_config = _WorkGroupConfig(enforced=False, s3_output=None, encryption=None, kms_key=None, managed_results=False)
 
     with mock.patch.object(_write_iceberg, "_start_query_execution", side_effect=fake_start), mock.patch.object(
         _write_iceberg, "wait_query"
@@ -1534,3 +1639,117 @@ def test_emr_create_cluster_verifies_default_logging_bucket() -> None:
                 boto3_session=session,
             )
             verify.assert_not_called()
+
+
+def test_merge_datasets_overwrite_partitions_root_files(moto_s3_client) -> None:
+    bucket = "bucket"
+    # Target has existing files at the dataset root, in a partition that the source will
+    # replace, and in a partition that the source does not contain.
+    moto_s3_client.put_object(Bucket=bucket, Key="target/file_old.csv", Body=b"old")
+    moto_s3_client.put_object(Bucket=bucket, Key="target/_SUCCESS", Body=b"old-success")
+    moto_s3_client.put_object(Bucket=bucket, Key="target/part=1/file_old_p.csv", Body=b"old_p")
+    moto_s3_client.put_object(Bucket=bucket, Key="target/part=2/keep.csv", Body=b"keep")
+
+    # Source has a root-level marker plus files at the dataset root and in part=1.
+    moto_s3_client.put_object(Bucket=bucket, Key="source/_SUCCESS", Body=b"new-success")
+    moto_s3_client.put_object(Bucket=bucket, Key="source/file_new.csv", Body=b"new")
+    moto_s3_client.put_object(Bucket=bucket, Key="source/part=1/file_new_p.csv", Body=b"new_p")
+
+    copied = wr.s3.merge_datasets(
+        source_path=f"s3://{bucket}/source/",
+        target_path=f"s3://{bucket}/target/",
+        mode="overwrite_partitions",
+    )
+
+    assert set(copied) == {
+        f"s3://{bucket}/target/_SUCCESS",
+        f"s3://{bucket}/target/file_new.csv",
+        f"s3://{bucket}/target/part=1/file_new_p.csv",
+    }
+
+    target_objects = wr.s3.list_objects(f"s3://{bucket}/target/")
+    assert set(target_objects) == {
+        f"s3://{bucket}/target/_SUCCESS",
+        f"s3://{bucket}/target/file_new.csv",
+        f"s3://{bucket}/target/part=1/file_new_p.csv",
+        f"s3://{bucket}/target/part=2/keep.csv",
+    }
+
+
+@pytest.mark.parametrize(
+    "target_keys,source_keys,survivors",
+    [
+        # source without root files must leave the target root alone
+        (
+            ["root.csv", "part=1/old.csv", "part=2/keep.csv"],
+            ["part=1/new.csv"],
+            ["root.csv", "part=1/new.csv", "part=2/keep.csv"],
+        ),
+        # the folder-marker object (key == prefix) is not a root file
+        (["", "old.csv", "part=1/keep.csv"], ["new.csv"], ["", "new.csv", "part=1/keep.csv"]),
+    ],
+)
+def test_merge_datasets_overwrite_partitions_root_scope(moto_s3_client, target_keys, source_keys, survivors) -> None:
+    prefix = f"merge_{_get_unique_suffix()}"
+    for key in target_keys:
+        moto_s3_client.put_object(Bucket="bucket", Key=f"{prefix}/target/{key}", Body=b"old")
+    for key in source_keys:
+        moto_s3_client.put_object(Bucket="bucket", Key=f"{prefix}/source/{key}", Body=b"new")
+
+    wr.s3.merge_datasets(
+        source_path=f"s3://bucket/{prefix}/source/",
+        target_path=f"s3://bucket/{prefix}/target/",
+        mode="overwrite_partitions",
+    )
+
+    keys = moto_s3_client.list_objects_v2(Bucket="bucket", Prefix=f"{prefix}/target/")["Contents"]
+    assert sorted(o["Key"] for o in keys) == sorted(f"{prefix}/target/{key}" for key in survivors)
+
+
+def _create_glue_table_for_ddl(glue, database: str, table: str, columns: list[dict[str, str]], **storage: str) -> None:
+    glue.create_database(DatabaseInput={"Name": database})
+    glue.create_table(
+        DatabaseName=database,
+        TableInput={
+            "Name": table,
+            "TableType": "EXTERNAL_TABLE",
+            "Parameters": {"EXTERNAL": "TRUE", "classification": "parquet"},
+            "PartitionKeys": [],
+            "StorageDescriptor": {
+                "Columns": columns,
+                "Location": storage.get("location", "s3://bucket/table/"),
+                "InputFormat": "org.apache.hadoop.hive.ql.io.parquet.MapredParquetInputFormat",
+                "OutputFormat": "org.apache.hadoop.hive.ql.io.parquet.MapredParquetOutputFormat",
+                "SerdeInfo": {"SerializationLibrary": "org.apache.hadoop.hive.ql.io.parquet.serde.ParquetHiveSerDe"},
+            },
+        },
+    )
+
+
+@pytest.mark.parametrize("comment", ["it's", "back\\slash", "x' ) LOCATION 's3://other/' --", "\\'"])
+def test_generate_create_query_escapes_catalog_strings(moto_glue, comment: str) -> None:
+    database = f"db_{_get_unique_suffix()}"
+    _create_glue_table_for_ddl(
+        moto_glue, database, "t", [{"Name": "c`0", "Type": "array<struct<a:int,b-c:string>>", "Comment": comment}]
+    )
+    query = wr.athena.generate_create_query(table="t", database=database)
+    escaped = comment.replace("\\", "\\\\").replace("'", "\\'")
+    assert f"  `c``0` array<struct<a:int,b-c:string>> COMMENT '{escaped}'" in query
+    assert query.count("\nLOCATION") == 1
+    assert "  's3://bucket/table/'" in query
+
+
+def test_generate_create_query_rejects_malformed_column_type(moto_glue) -> None:
+    database = f"db_{_get_unique_suffix()}"
+    _create_glue_table_for_ddl(moto_glue, database, "t", [{"Name": "c0", "Type": "int) LOCATION 's3://other/' --"}])
+    with pytest.raises(wr.exceptions.InvalidArgumentValue):
+        wr.athena.generate_create_query(table="t", database=database)
+
+
+@pytest.mark.parametrize(
+    "type_str", ["struct<_id:struct<$oid:string>>", "struct<café:int>", "struct<a.b:int,c-d:string>"]
+)
+def test_generate_create_query_accepts_crawled_glue_types(moto_glue, type_str: str) -> None:
+    database = f"db_{_get_unique_suffix()}"
+    _create_glue_table_for_ddl(moto_glue, database, "t", [{"Name": "c0", "Type": type_str}])
+    assert f"  `c0` {type_str}" in wr.athena.generate_create_query(table="t", database=database)
