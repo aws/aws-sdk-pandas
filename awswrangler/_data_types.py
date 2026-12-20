@@ -252,7 +252,7 @@ def pyarrow2sqlserver(  # noqa: PLR0911
     if pa.types.is_dictionary(dtype):
         return pyarrow2sqlserver(dtype=dtype.value_type, string_type=string_type)
     if pa.types.is_binary(dtype):
-        return "VARBINARY"
+        return "VARBINARY(MAX)"
     raise exceptions.UnsupportedType(f"Unsupported SQL Server type: {dtype}")
 
 
