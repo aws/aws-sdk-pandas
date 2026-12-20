@@ -1064,6 +1064,8 @@ def test_create_athena_bucket_owned_by_caller_succeed(moto_aws) -> None:
 
 def test_athena_start_query_execution_qmark_skips_cache(moto_aws) -> None:
     client = boto3.client("athena")
+    workgroup = f"cache_{_get_unique_suffix()}"
+    client.create_work_group(Name=workgroup)
     call = botocore.client.BaseClient._make_api_call
 
     def mock_make_api_call(self, operation_name, kwarg):
@@ -1078,7 +1080,11 @@ def test_athena_start_query_execution_qmark_skips_cache(moto_aws) -> None:
         return call(self, operation_name, kwarg)
 
     sql = f"SELECT * FROM table_{_get_unique_suffix()} WHERE id = ?"
-    kwargs = {"s3_output": "s3://bucket/athena/", "athena_cache_settings": {"max_cache_seconds": 900}}
+    kwargs = {
+        "workgroup": workgroup,
+        "s3_output": "s3://bucket/athena/",
+        "athena_cache_settings": {"max_cache_seconds": 900},
+    }
     with mock.patch("botocore.client.BaseClient._make_api_call", new=mock_make_api_call):
         named_query_id = wr.athena.start_query_execution(sql=sql.replace("?", "1"), **kwargs)
         assert wr.athena.start_query_execution(sql=sql.replace("?", "1"), **kwargs) == named_query_id
