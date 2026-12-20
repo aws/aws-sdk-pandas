@@ -616,3 +616,13 @@ def test_index_documents_zero_retries_raises_when_use_threads_true():
             use_threads=True,
             max_retries=0,
         )
+
+
+@pytest.mark.parametrize("value", ["[INFO]", "{name}", "{[1]: 2}", "{'score': nan}"])
+def test_index_df_keeps_bracketed_strings_that_are_not_json(value):
+    df = pd.DataFrame([{"_id": "1", "message": value}, {"_id": "2", "message": '{"level": "INFO"}'}])
+    with patch("opensearchpy.helpers.bulk", return_value=(2, [])) as mock_bulk:
+        wr.opensearch.index_df(client=MagicMock(), df=df, index="test-index")
+    documents = mock_bulk.call_args.args[1]
+    assert documents[0]["_source"] == {"message": value}
+    assert documents[1]["_source"] == {"message": {"level": "INFO"}}
