@@ -385,10 +385,12 @@ def generate_placeholder_parameter_pairs(
             return None
         if hasattr(value, "to_pydatetime"):
             return value.to_pydatetime()
+        if hasattr(value, "to_pytimedelta"):
+            return value.to_pytimedelta()
 
         return value
 
-    parameters = df.values.tolist()
+    parameters = df.to_numpy(dtype=object).tolist()
     for i in range(0, len(df.index), chunksize):
         parameters_chunk = parameters[i : i + chunksize]
         chunk_placeholders = ", ".join([f"({column_placeholders})" for _ in range(len(parameters_chunk))])

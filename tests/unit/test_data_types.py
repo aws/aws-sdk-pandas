@@ -1,4 +1,5 @@
 import datetime
+import uuid
 
 import numpy as np
 import pandas as pd
@@ -36,9 +37,66 @@ def test_athena2pyarrow_rejects_binary_substrings(dtype):
         athena2pyarrow(dtype)
 
 
+@pytest.mark.parametrize(
+    "dtype,expected",
+    [
+        ("struct<roleType:string>", pa.struct([("roleType", pa.string())])),
+        ("ARRAY<STRUCT<roleType:STRING>>", pa.list_(pa.struct([("roleType", pa.string())]))),
+        ("map<string,struct<firstName:int>>", pa.map_(pa.string(), pa.struct([("firstName", pa.int32())]))),
+    ],
+)
+def test_athena2pyarrow_preserves_nested_field_name_case(dtype, expected):
+    assert athena2pyarrow(dtype) == expected
+
+
+@pytest.mark.parametrize(
+    "dtype,expected",
+    [
+        ("decimal(11,5)", pa.decimal128(11, 5)),
+        ("DECIMAL(38, 9)", pa.decimal128(38, 9)),
+        # The scale is optional in Athena and defaults to 0
+        ("decimal(15)", pa.decimal128(15, 0)),
+        ("array<decimal(15)>", pa.list_(pa.decimal128(15, 0))),
+        (
+            "struct<a:decimal(10),b:decimal(10,2)>",
+            pa.struct([("a", pa.decimal128(10, 0)), ("b", pa.decimal128(10, 2))]),
+        ),
+    ],
+)
+def test_athena2pyarrow_decimal(dtype, expected):
+    assert athena2pyarrow(dtype) == expected
+
+
 @pytest.mark.parametrize("dtype", ["binary", "varbinary"])
 def test_athena2pandas_binary_types(dtype):
     assert athena2pandas(dtype) == "bytes"
+
+
+@pytest.mark.parametrize(
+    "dtype,expected",
+    [
+        ("INTEGER", "Int32"),
+        ("BIGINT", "Int64"),
+        ("UTINYINT", "UInt8"),
+        ("UBIGINT", "UInt64"),
+        ("HUGEINT", "decimal"),
+        ("VARCHAR", "string"),
+        ("BOOLEAN", "boolean"),
+        ("BLOB", "bytes"),
+        ("UUID", "string"),
+        ("TIMESTAMP WITH TIME ZONE", "datetime64"),
+        ("TIMESTAMP_NS", "datetime64"),
+        ("TIME WITH TIME ZONE", "string"),
+        ("INTEGER[]", "object"),
+        ("VARCHAR[3]", "object"),
+        ("STRUCT(a INTEGER)", "object"),
+        ("MAP(VARCHAR, INTEGER)", "object"),
+        ("DECIMAL(10,2)", "decimal"),
+        ("ENUM('a', 'b')", "string"),
+    ],
+)
+def test_athena2pandas_duckdb_type_names(dtype: str, expected: str) -> None:
+    assert athena2pandas(dtype) == expected
 
 
 @pytest.mark.parametrize("dtype", [pa.binary(), pa.large_binary(), pa.binary(16)])
@@ -376,3 +434,20 @@ def test_struct_field_name_breakout_is_caught_at_ddl_emission():
 def test_validate_athena_ddl_type_rejects_structural_injection(type_str):
     with pytest.raises(InvalidArgumentValue):
         validate_athena_ddl_type("col", type_str)
+
+
+def test_pyarrow_types_from_pandas_maps_uuid_objects_to_string() -> None:
+    df = pd.DataFrame({"id": [uuid.uuid4(), uuid.uuid4()], "name": ["a", "b"]})
+    types = _data_types.pyarrow_types_from_pandas(df=df, index=False)
+    assert types["id"] == pa.string()
+    assert (
+        _data_types.database_types_from_pandas(
+            df=df,
+            index=False,
+            dtype=None,
+            varchar_lengths_default=255,
+            varchar_lengths=None,
+            converter_func=_data_types.pyarrow2mysql,
+        )["id"]
+        == "VARCHAR(255)"
+    )

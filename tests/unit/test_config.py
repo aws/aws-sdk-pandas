@@ -17,7 +17,7 @@ if TYPE_CHECKING:
     import awswrangler
 
 
-def _urls_test(wr: "awswrangler", glue_database: str) -> None:
+def _urls_test(wr: "awswrangler", glue_database: str, workgroup: str) -> None:
     original = botocore.client.ClientCreator.create_client
 
     def wrapper(self, **kwarg):
@@ -40,11 +40,17 @@ def _urls_test(wr: "awswrangler", glue_database: str) -> None:
         return original(self, **kwarg)
 
     with patch("botocore.client.ClientCreator.create_client", new=wrapper):
-        wr.athena.read_sql_query(sql="SELECT 1 as col0", database=glue_database)
+        wr.athena.read_sql_query(sql="SELECT 1 as col0", database=glue_database, workgroup=workgroup)
 
 
 def test_basics(
-    wr: "awswrangler", path: str, glue_database: str, glue_table: str, workgroup0: str, workgroup1: str
+    wr: "awswrangler",
+    path: str,
+    glue_database: str,
+    glue_table: str,
+    workgroup0: str,
+    workgroup1: str,
+    athena_workgroup: str,
 ) -> None:
     args = {"table": glue_table, "path": "", "columns_types": {"col0": "bigint"}}
 
@@ -124,7 +130,7 @@ def test_basics(
     wr.config.athena_endpoint_url = f"https://athena.{region}.amazonaws.com"
     wr.config.glue_endpoint_url = f"https://glue.{region}.amazonaws.com"
     wr.config.secretsmanager_endpoint_url = f"https://secretsmanager.{region}.amazonaws.com"
-    _urls_test(wr, glue_database)
+    _urls_test(wr, glue_database, athena_workgroup)
 
     mock_environ_dict = {}
     mock_environ_dict["WR_STS_ENDPOINT_URL"] = f"https://sts.{region}.amazonaws.com"
@@ -135,7 +141,7 @@ def test_basics(
 
     with patch.dict(os.environ, mock_environ_dict):
         wr.config.reset()
-    _urls_test(wr, glue_database)
+    _urls_test(wr, glue_database, athena_workgroup)
 
 
 def test_config_reset_nested_value(wr: "awswrangler") -> None:
@@ -261,7 +267,9 @@ def test_chunk_size(wr: "awswrangler") -> None:
 
 
 @pytest.mark.parametrize("polling_delay", [None, 0.05, 0.1])
-def test_athena_wait_delay_config(wr: "awswrangler", glue_database: str, polling_delay: float | None) -> None:
+def test_athena_wait_delay_config(
+    wr: "awswrangler", glue_database: str, polling_delay: float | None, athena_workgroup: str
+) -> None:
     if polling_delay:
         wr.config.athena_query_wait_polling_delay = polling_delay
     else:
@@ -269,20 +277,23 @@ def test_athena_wait_delay_config(wr: "awswrangler", glue_database: str, polling
         wr.config.reset("athena_query_wait_polling_delay")
 
     with patch("awswrangler.athena._executions.wait_query", wraps=wr.athena.wait_query) as mock_wait_query:
-        wr.athena.read_sql_query("SELECT 1 as col0", database=glue_database)
+        wr.athena.read_sql_query("SELECT 1 as col0", database=glue_database, workgroup=athena_workgroup)
 
         mock_wait_query.assert_called_once()
 
         assert mock_wait_query.call_args[1]["athena_query_wait_polling_delay"] == polling_delay
 
 
-def test_athena_wait_delay_config_override(wr: "awswrangler", glue_database: str) -> None:
+def test_athena_wait_delay_config_override(wr: "awswrangler", glue_database: str, athena_workgroup: str) -> None:
     wr.config.athena_query_wait_polling_delay = 0.1
     polling_delay_argument = 0.15
 
     with patch("awswrangler.athena._executions.wait_query", wraps=wr.athena.wait_query) as mock_wait_query:
         wr.athena.read_sql_query(
-            "SELECT 1 as col0", database=glue_database, athena_query_wait_polling_delay=polling_delay_argument
+            "SELECT 1 as col0",
+            database=glue_database,
+            athena_query_wait_polling_delay=polling_delay_argument,
+            workgroup=athena_workgroup,
         )
 
         mock_wait_query.assert_called_once()

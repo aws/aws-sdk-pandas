@@ -52,7 +52,7 @@ def pyarrow2athena(  # noqa: PLR0911,PLR0912
         return pyarrow2athena(dtype=dtype.value_type, ignore_null=ignore_null)
     if pa.types.is_decimal(dtype):
         return f"decimal({dtype.precision},{dtype.scale})"
-    if pa.types.is_list(dtype) or pa.types.is_large_list(dtype):
+    if pa.types.is_list(dtype) or pa.types.is_large_list(dtype) or pa.types.is_fixed_size_list(dtype):
         return f"array<{pyarrow2athena(dtype=dtype.value_type, ignore_null=ignore_null)}>"
     if pa.types.is_struct(dtype):
         return (
@@ -285,6 +285,38 @@ def pyarrow2timestream(dtype: pa.DataType) -> str:  # noqa: PLR0911
     raise exceptions.UnsupportedType(f"Unsupported Amazon Timestream measure type: {dtype}")
 
 
+_PYARROW_TO_DUCKDB_TYPES: dict[pa.DataType, str] = {
+    pa.int8(): "TINYINT",
+    pa.int16(): "SMALLINT",
+    pa.int32(): "INTEGER",
+    pa.int64(): "BIGINT",
+    pa.float32(): "REAL",
+    pa.float64(): "DOUBLE",
+    pa.bool_(): "BOOLEAN",
+    pa.string(): "VARCHAR",
+    pa.binary(): "BLOB",
+    pa.date32(): "DATE",
+}
+
+
+def pyarrow2duckdb(dtype: pa.DataType) -> str:
+    """Pyarrow to Athena DuckDB data types conversion."""
+    if pa.types.is_list(dtype) or pa.types.is_large_list(dtype):
+        return f"{pyarrow2duckdb(dtype.value_type)}[]"
+    if pa.types.is_struct(dtype):
+        fields = ", ".join('"' + field.name.replace('"', '""') + f'" {pyarrow2duckdb(field.type)}' for field in dtype)
+        return f"STRUCT({fields})"
+    if pa.types.is_map(dtype):
+        return f"MAP({pyarrow2duckdb(dtype.key_type)}, {pyarrow2duckdb(dtype.item_type)})"
+    if pa.types.is_decimal(dtype):
+        return f"DECIMAL({dtype.precision}, {dtype.scale})"
+    if pa.types.is_timestamp(dtype):
+        return "TIMESTAMPTZ" if dtype.tz else "TIMESTAMP"
+    if dtype in _PYARROW_TO_DUCKDB_TYPES:
+        return _PYARROW_TO_DUCKDB_TYPES[dtype]
+    raise exceptions.UnsupportedType(f"Unsupported type for Athena DuckDB Iceberg tables: {dtype}")
+
+
 def _split_fields(s: str) -> Iterator[str]:
     counter: int = 0
     last: int = 0
@@ -312,10 +344,8 @@ def _split_map(s: str) -> list[str]:
 
 def athena2pyarrow(dtype: str, df_type: str | None = None) -> pa.DataType:  # noqa: PLR0911,PLR0912
     """Athena to PyArrow data types conversion."""
-    dtype = dtype.strip().lower()
-    if dtype.startswith(("array", "struct", "map")):
-        orig_dtype: str = dtype
-    dtype = dtype.replace(" ", "")
+    orig_dtype: str = dtype.strip()
+    dtype = orig_dtype.lower().replace(" ", "")
     if dtype == "tinyint":
         return pa.int8()
     if dtype == "smallint":
@@ -343,13 +373,16 @@ def athena2pyarrow(dtype: str, df_type: str | None = None) -> pa.DataType:  # no
             return pa.timestamp(unit="s")
         else:
             return pa.timestamp(unit="ns")
+    if dtype == "timestampwithtimezone":
+        return pa.timestamp(unit="ns", tz="UTC")
     if dtype == "date":
         return pa.date32()
     if dtype in ("binary", "varbinary"):
         return pa.binary()
     if dtype.startswith("decimal") is True:
-        precision, scale = dtype.replace("decimal(", "").replace(")", "").split(sep=",")
-        return pa.decimal128(precision=int(precision), scale=int(scale))
+        # The scale is optional in Athena and defaults to 0, e.g. decimal(15)
+        precision, _, scale = dtype.replace("decimal(", "").replace(")", "").partition(",")
+        return pa.decimal128(precision=int(precision), scale=int(scale or 0))
     if dtype.startswith("array") is True:
         return pa.list_(value_type=athena2pyarrow(dtype=orig_dtype[6:-1]), list_size=-1)
     if dtype.startswith("struct") is True:
@@ -362,9 +395,35 @@ def athena2pyarrow(dtype: str, df_type: str | None = None) -> pa.DataType:  # no
     raise exceptions.UnsupportedType(f"Unsupported Athena type: {dtype}")
 
 
-def athena2pandas(dtype: str, dtype_backend: str | None = None) -> str:  # noqa: PLR0911
-    """Athena to Pandas data types conversion."""
-    dtype = dtype.lower()
+def athena2pandas(dtype: str, dtype_backend: str | None = None) -> str:  # noqa: PLR0911,PLR0912
+    """Athena to Pandas data types conversion.
+
+    Handles both the Trino based engines' type names and the Athena DuckDB type names
+    (e.g. ``INTEGER[]``, ``BLOB``, ``UBIGINT``, ``TIMESTAMP_NS``).
+    """
+    dtype = dtype.strip().lower()
+    if dtype.endswith("]"):
+        # DuckDB list (INTEGER[]) and array (INTEGER[3]) types
+        return "object"
+    if dtype == "utinyint":
+        return "UInt8" if dtype_backend != "pyarrow" else "uint8[pyarrow]"
+    if dtype == "usmallint":
+        return "UInt16" if dtype_backend != "pyarrow" else "uint16[pyarrow]"
+    if dtype == "uinteger":
+        return "UInt32" if dtype_backend != "pyarrow" else "uint32[pyarrow]"
+    if dtype == "ubigint":
+        return "UInt64" if dtype_backend != "pyarrow" else "uint64[pyarrow]"
+    if dtype in ("hugeint", "uhugeint", "bignum", "varint"):
+        # Integers wider than 64 bits are represented as decimals
+        return "decimal" if dtype_backend != "pyarrow" else "double[pyarrow]"
+    if dtype in ("timestamp_s", "timestamp_ms", "timestamp_ns", "timestamptz"):
+        return "datetime64" if dtype_backend != "pyarrow" else "timestamp[ns][pyarrow]"
+    if dtype == "blob":
+        dtype = "varbinary"
+    if dtype in ("uuid", "interval", "bit", "time with time zone", "timetz") or dtype.startswith("enum"):
+        return "string" if dtype_backend != "pyarrow" else "string[pyarrow]"
+    if dtype.startswith("union"):
+        return "object"
     if dtype == "tinyint":
         return "Int8" if dtype_backend != "pyarrow" else "int8[pyarrow]"
     if dtype == "smallint":
@@ -466,6 +525,22 @@ def athena2redshift(  # noqa: PLR0911
     raise exceptions.UnsupportedType(f"Unsupported Redshift type: {dtype}")
 
 
+def athena2duckdb(dtype: str) -> str:
+    """Athena to Athena DuckDB data types conversion, e.g. ``array<struct<a:int>>`` to ``STRUCT("a" INTEGER)[]``."""
+    return pyarrow2duckdb(athena2pyarrow(dtype))
+
+
+def normalize_duckdb_glue_type(dtype: str) -> str:
+    """Normalize the type names Glue records for Iceberg tables created by Athena DuckDB.
+
+    For example ``list<int>`` is ``array<int>``, ``varbyte`` is ``binary``, and ``tinyint``/``smallint`` columns
+    are recorded as ``int``.
+    """
+    dtype = re.sub(r"\blist<", "array<", dtype)
+    dtype = re.sub(r"\bvarbyte\b", "binary", dtype)
+    return re.sub(r"\b(tinyint|smallint)\b", "int", dtype)
+
+
 def pyarrow2pandas_extension(  # noqa: PLR0911
     dtype: pa.DataType,
 ) -> pd.api.extensions.ExtensionDtype | None:
@@ -561,7 +636,11 @@ def pyarrow_types_from_pandas(  # noqa: PLR0912,PLR0915
                 ) from ex
             raise
         else:
-            cols_dtypes[col] = schema.field(col).type
+            col_type = schema.field(col).type
+            # pyarrow >= 24 infers uuid.UUID objects as the arrow.uuid extension type, which the database and
+            # catalog type mappings don't support. Keep writing them as strings, as with earlier pyarrow versions.
+            is_uuid = isinstance(col_type, pa.BaseExtensionType) and col_type.extension_name == "arrow.uuid"
+            cols_dtypes[col] = pa.string() if is_uuid else col_type
 
     # Filling indexes
     indexes: list[str] = []
