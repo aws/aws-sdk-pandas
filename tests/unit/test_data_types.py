@@ -326,6 +326,21 @@ def test_validate_varchar_length_integral_semantics():
             _data_types._validate_varchar_length("c", bad)
 
 
+def test_sqlserver_binary_column_can_store_multiple_bytes():
+    df = pd.DataFrame({"payload": [b"abc", None]})
+
+    types = _data_types.database_types_from_pandas(
+        df=df,
+        index=False,
+        dtype=None,
+        varchar_lengths_default="VARCHAR(MAX)",
+        varchar_lengths=None,
+        converter_func=_data_types.pyarrow2sqlserver,
+    )
+
+    assert types == {"payload": "VARBINARY(MAX)"}
+
+
 def test_database_types_from_pandas_validates_dtype_overrides():
     df = pd.DataFrame({"c0": [1], "c1": ["x"]})
     with pytest.raises(InvalidArgumentValue):
