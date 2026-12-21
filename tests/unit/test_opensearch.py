@@ -589,6 +589,99 @@ def test_opensearch_serverless_create_collection(opensearch_serverless_client) -
         client.delete_access_policy(name=f"{collection_name}-data-policy", type="data")
 
 
+@pytest.mark.parametrize("use_threads", [False, True])
+def test_index_documents_propagates_transport_error_after_partial_success(use_threads):
+    client = opensearchpy.OpenSearch()
+    success = {"items": [{"index": {"status": 201}}]}
+    error = opensearchpy.TransportError(413, "Payload Too Large")
+
+    with patch.object(client, "bulk", side_effect=[success, error]), pytest.raises(opensearchpy.TransportError) as exc:
+        wr.opensearch.index_documents(
+            client=client,
+            documents=[{"_id": "1"}, {"_id": "2"}],
+            index="test-index",
+            bulk_size=1,
+            use_threads=use_threads,
+            enable_refresh_interval=False,
+        )
+    assert exc.value is error
+
+
+@pytest.mark.parametrize("indexer", [wr.opensearch.index_documents, wr.opensearch.index_df])
+@pytest.mark.parametrize("failed_batch", [1, 2])
+def test_indexing_preserves_bulk_error_with_default_refresh(indexer, failed_batch, caplog):
+    client = MagicMock()
+    documents = [{"_id": "1"}, {"_id": "2"}]
+    data = pd.DataFrame(documents) if indexer is wr.opensearch.index_df else documents
+    bulk_error = opensearchpy.TransportError(413, "Payload Too Large")
+    restore_error = opensearchpy.TransportError(403, "Forbidden", {"error": "private details"})
+    settings = {"test-index": {"settings": {"index": {"refresh_interval": "30s"}}}}
+    request = client.transport.perform_request
+    request.side_effect = [restore_error] if failed_batch == 1 else [settings, {"acknowledged": True}, restore_error]
+    results = [bulk_error] if failed_batch == 1 else [(1, []), bulk_error]
+
+    with patch("opensearchpy.helpers.bulk", side_effect=results), pytest.raises(opensearchpy.TransportError) as exc:
+        indexer(client, data, "test-index", bulk_size=1)
+
+    assert exc.value is bulk_error
+    if failed_batch == 1:
+        request.assert_not_called()
+    else:
+        assert request.call_count == 3
+        assert request.call_args.kwargs["body"] == {"index": {"refresh_interval": "30s"}}
+        assert "Failed to restore the refresh interval" in caplog.text
+        assert "private details" not in caplog.text
+
+
+@pytest.mark.parametrize(
+    "second_batch, restore_error",
+    [
+        ((1, []), opensearchpy.TransportError(403, "Forbidden")),
+        (opensearchpy.TransportError(413, "Payload Too Large"), RuntimeError("Unexpected restore failure")),
+    ],
+)
+def test_index_documents_propagates_refresh_restore_error(second_batch, restore_error):
+    client = MagicMock()
+    client.transport.perform_request.side_effect = [{}, {"acknowledged": True}, restore_error]
+    results = [(1, []), second_batch]
+
+    with patch("opensearchpy.helpers.bulk", side_effect=results), pytest.raises(type(restore_error)) as exc:
+        wr.opensearch.index_documents(client, [{"_id": "1"}, {"_id": "2"}], "test-index", bulk_size=1)
+
+    assert exc.value is restore_error
+
+
+@pytest.mark.parametrize(
+    "bulk_size, previous, updates",
+    [(2, "30s", []), (1, "30s", ["-1", "30s"]), (1, "-1", []), (1, None, ["-1", None])],
+)
+def test_index_documents_only_restores_changed_refresh_interval(bulk_size, previous, updates):
+    client = MagicMock()
+    request = client.transport.perform_request
+    request.side_effect = [
+        {"test-index": {"settings": {"index": {"refresh_interval": previous}}}},
+        {"acknowledged": True},
+        {"acknowledged": True},
+    ]
+    with patch("opensearchpy.helpers.bulk", return_value=(bulk_size, [])):
+        result = wr.opensearch.index_documents(client, [{"_id": "1"}, {"_id": "2"}], "test-index", bulk_size=bulk_size)
+
+    assert result == {"success": 2, "errors": []}
+    puts = [call for call in request.call_args_list if call.args[0] == "PUT"]
+    assert [call.kwargs["body"]["index"]["refresh_interval"] for call in puts] == updates
+
+
+def test_index_documents_skips_restore_when_disable_rejected():
+    client = MagicMock()
+    request = client.transport.perform_request
+    request.side_effect = [{}, opensearchpy.exceptions.RequestError(400, "Unsupported setting"), {"acknowledged": True}]
+    with patch("opensearchpy.helpers.bulk", return_value=(1, [])):
+        result = wr.opensearch.index_documents(client, [{"_id": "1"}, {"_id": "2"}], "test-index", bulk_size=1)
+
+    assert result == {"success": 2, "errors": []}
+    assert request.call_count == 2
+
+
 def test_index_documents_zero_retries_and_backoff_use_threads_false():
     client_mock = MagicMock()
     with patch("opensearchpy.helpers.bulk", return_value=(1, [])) as mock_bulk:
