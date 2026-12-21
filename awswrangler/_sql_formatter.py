@@ -223,7 +223,9 @@ def _process_sql_params(sql: str, params: dict[str, Any] | None, engine_type: _E
             position = end
         elif sql[position] in ("'", '"', "`"):
             quote = sql[position]
-            end = _skip_sql_quoted_text(sql, position, quote, escape_backslash=engine_type == "hive" and quote == "'")
+            end = _skip_sql_quoted_text(
+                sql, position, quote, escape_backslash=engine_type == "hive" and quote in ("'", '"')
+            )
             result.append(sql[position:end])
             position = end
         else:

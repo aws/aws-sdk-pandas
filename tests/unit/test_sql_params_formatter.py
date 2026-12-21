@@ -141,6 +141,7 @@ def test_process_sql_params_double_colon_cast() -> None:
         ("SELECT ':id' AS literal, :id AS value", "SELECT ':id' AS literal, 7 AS value", "presto"),
         ("SELECT 'it''s :id', :id", "SELECT 'it''s :id', 7", "presto"),
         (r"SELECT 'it\':id' AS literal, :id AS value", r"SELECT 'it\':id' AS literal, 7 AS value", "hive"),
+        (r'SELECT "it\":id", :id', r'SELECT "it\":id", 7', "hive"),
         ("SELECT ':id' AS literal, :id AS value", "SELECT ':id' AS literal, 7 AS value", "partiql"),
         ("SELECT ':id' AS literal -- :id\nWHERE id = :id", "SELECT ':id' AS literal -- :id\nWHERE id = 7", "presto"),
         (
