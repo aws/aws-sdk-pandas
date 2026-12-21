@@ -572,6 +572,11 @@ https://opendistro.github.io/for-elasticsearch-docs/docs/elasticsearch/rest-api-
         Response payload
         https://opensearch.org/docs/opensearch/rest-api/document-apis/bulk/#response.
 
+    Raises
+    ------
+    opensearchpy.TransportError
+        If a bulk request raises a transport error, even if earlier batches succeeded.
+
     Examples
     --------
     Writing documents
@@ -653,7 +658,7 @@ https://opendistro.github.io/for-elasticsearch-docs/docs/elasticsearch/rest-api-
                 "Try to tune bulk_size parameter."
                 "Read more here: https://aws.amazon.com/premiumsupport/knowledge-center/resolve-429-error-es"
             )
-            raise e
+        raise
 
     finally:
         if enable_refresh_interval:

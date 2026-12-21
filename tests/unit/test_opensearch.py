@@ -589,6 +589,24 @@ def test_opensearch_serverless_create_collection(opensearch_serverless_client) -
         client.delete_access_policy(name=f"{collection_name}-data-policy", type="data")
 
 
+@pytest.mark.parametrize("use_threads", [False, True])
+def test_index_documents_propagates_transport_error_after_partial_success(use_threads):
+    client = opensearchpy.OpenSearch()
+    success = {"items": [{"index": {"status": 201}}]}
+    error = opensearchpy.TransportError(413, "Payload Too Large")
+
+    with patch.object(client, "bulk", side_effect=[success, error]), pytest.raises(opensearchpy.TransportError) as exc:
+        wr.opensearch.index_documents(
+            client=client,
+            documents=[{"_id": "1"}, {"_id": "2"}],
+            index="test-index",
+            bulk_size=1,
+            use_threads=use_threads,
+            enable_refresh_interval=False,
+        )
+    assert exc.value is error
+
+
 def test_index_documents_zero_retries_and_backoff_use_threads_false():
     client_mock = MagicMock()
     with patch("opensearchpy.helpers.bulk", return_value=(1, [])) as mock_bulk:
