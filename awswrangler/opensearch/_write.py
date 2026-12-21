@@ -143,9 +143,9 @@ def _get_refresh_interval(client: "opensearchpy.OpenSearch", index: str) -> Any:
     url = f"/{index}/_settings"
     try:
         response = client.transport.perform_request("GET", url)
-        index_settings = response.get(index, {}).get("index", {})
-        refresh_interval = index_settings.get("refresh_interval", _DEFAULT_REFRESH_INTERVAL)
-        return refresh_interval
+        index_response = response.get(index, {})
+        settings = index_response.get("settings", index_response)
+        return settings.get("index", {}).get("refresh_interval", _DEFAULT_REFRESH_INTERVAL)
     except opensearchpy.exceptions.NotFoundError:
         return _DEFAULT_REFRESH_INTERVAL
 
@@ -164,6 +164,17 @@ def _disable_refresh_interval(
     index: str,
 ) -> Any:
     return _set_refresh_interval(client=client, index=index, refresh_interval="-1")
+
+
+def _restore_refresh_interval(
+    client: "opensearchpy.OpenSearch", index: str, refresh_interval: Any, *, indexing_complete: bool
+) -> None:
+    try:
+        _set_refresh_interval(client, index, refresh_interval)
+    except opensearchpy.TransportError:
+        if indexing_complete:
+            raise
+        _logger.warning("Failed to restore the refresh interval after an indexing error.")
 
 
 @_utils.check_optional_dependency(opensearchpy, "opensearchpy")
@@ -559,7 +570,7 @@ def index_documents(
         If enabled os.cpu_count() will be used as the max number of threads.
         If integer is provided, specified number is used.
     enable_refresh_interval
-        True (default) to enable ``refresh_interval`` modification to ``-1`` (disabled) while indexing documents
+        If True (default), disable refresh before the second batch and restore the previous interval after indexing.
     **kwargs
         KEYWORD arguments forwarded to bulk operation
         elasticsearch >= 7.10.2 / opensearch: \
@@ -576,6 +587,7 @@ https://opendistro.github.io/for-elasticsearch-docs/docs/elasticsearch/rest-api-
     ------
     opensearchpy.TransportError
         If a bulk request raises a transport error, even if earlier batches succeeded.
+        A transport error during refresh restoration propagates only if indexing succeeded.
 
     Examples
     --------
@@ -608,6 +620,8 @@ https://opendistro.github.io/for-elasticsearch-docs/docs/elasticsearch/rest-api-
     success = 0
     errors: list[Any] = []
     refresh_interval = None
+    refresh_disabled = False
+    indexing_complete = False
     try:
         if progressbar:
             widgets = [
@@ -622,7 +636,8 @@ https://opendistro.github.io/for-elasticsearch-docs/docs/elasticsearch/rest-api-
         for i, bulk_chunk_documents in enumerate(actions):
             if i == 1 and enable_refresh_interval:  # second bulk iteration, in case the index didn't exist before
                 refresh_interval = _get_refresh_interval(client, index)
-                _disable_refresh_interval(client, index)
+                if refresh_interval != "-1":
+                    refresh_disabled = _disable_refresh_interval(client, index) is not None
             _logger.debug("running bulk index of %s documents", len(bulk_chunk_documents))
             bulk_kwargs = {
                 "ignore_status": ignore_status,
@@ -651,6 +666,7 @@ https://opendistro.github.io/for-elasticsearch-docs/docs/elasticsearch/rest-api-
             _logger.debug("indexed %s documents (%s/%s)", _success, success, total_documents)
             if progressbar:
                 progress_bar.update(success, force=True)
+        indexing_complete = True
     except opensearchpy.TransportError as e:
         if str(e.status_code) == "429":  # Too Many Requests
             _logger.error(
@@ -661,7 +677,7 @@ https://opendistro.github.io/for-elasticsearch-docs/docs/elasticsearch/rest-api-
         raise
 
     finally:
-        if enable_refresh_interval:
-            _set_refresh_interval(client, index, refresh_interval)
+        if refresh_disabled:
+            _restore_refresh_interval(client, index, refresh_interval, indexing_complete=indexing_complete)
 
     return {"success": success, "errors": errors}
