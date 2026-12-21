@@ -417,14 +417,12 @@ def index_csv(
     ... )
     """
     _logger.debug("indexing %s from %s", index, path)
-    if pandas_kwargs is None:
-        pandas_kwargs = {}
     enforced_pandas_params = {
         "skip_blank_lines": True,
         # 'na_filter': True  # will generate Nan value for empty cells. We remove Nan keys in _df_doc_generator
         # Note: if the user will pass na_filter=False null fields will be indexed as well ({"k1": null, "k2": null})
     }
-    pandas_kwargs.update(enforced_pandas_params)
+    pandas_kwargs = {**(pandas_kwargs or {}), **enforced_pandas_params}
     df = pd.read_csv(path, **pandas_kwargs)
     return index_df(client, df=df, index=index, doc_type=doc_type, use_threads=use_threads, **kwargs)
 
