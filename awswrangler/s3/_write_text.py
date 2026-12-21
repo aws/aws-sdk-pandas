@@ -60,9 +60,9 @@ def _to_text(
     if df.empty is True:
         _logger.warning("Empty DataFrame will be written.")
     if path is None and path_root is not None:
-        file_path: str = (
-            f"{path_root}{filename_prefix}.{file_format}{_COMPRESSION_2_EXT.get(pandas_kwargs.get('compression'))}"
-        )
+        compression = pandas_kwargs.get("compression")
+        method = compression.get("method") if isinstance(compression, dict) else compression
+        file_path: str = f"{path_root}{filename_prefix}.{file_format}{_COMPRESSION_2_EXT.get(method)}"
     elif path is not None and path_root is None:
         file_path = path
     else:

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import copy
+import gzip
 import io
 import json
 import logging
@@ -548,6 +549,24 @@ def test_to_csv_invalid_argument_combination_raise_when_dataset_false_succeed(mo
             table=None,
             glue_table_settings=wr.typing.GlueTableSettings(columns_comments={"col0": "test"}),
         )
+
+
+@pytest.mark.parametrize("file_format", ["csv", "json"])
+def test_text_dataset_compression_options(moto_s3_client: "S3Client", file_format: str) -> None:
+    path = "s3://bucket/records/"
+    df = pd.DataFrame({"id": ["001"], "city": ["Dubai"]})
+    write = wr.s3.to_csv if file_format == "csv" else wr.s3.to_json
+    write(df, path, dataset=True, index=False, compression="gzip")
+
+    df["city"] = "Cairo"
+    options = {"method": "gzip", "compresslevel": 1, "mtime": 1}
+    result = write(df, path, dataset=True, index=False, mode="overwrite", compression=options)
+    assert wr.s3.list_objects(path) == result["paths"]
+    (output,) = result["paths"]
+    assert output.endswith(f".{file_format}.gz")
+    body = moto_s3_client.get_object(Bucket="bucket", Key=output.removeprefix("s3://bucket/"))["Body"].read()
+    assert int.from_bytes(body[4:8], "little") == 1  # gzip mtime from the options dictionary
+    assert b"Cairo" in gzip.decompress(body)
 
 
 def test_to_csv_valid_argument_combination_when_dataset_true_succeed(moto_s3_client: "S3Client") -> None:
