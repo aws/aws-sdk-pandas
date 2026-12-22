@@ -455,12 +455,15 @@ def to_sql(
         E.g. If the DataFrame has two columns `col1` and `col3` and `use_column_names` is True, data will only be
         inserted into the database columns `col1` and `col3`.
     chunksize
-        Number of rows which are inserted with each SQL query. Defaults to inserting 200 rows per query.
+        Number of rows inserted per SQL query. Must be positive. Defaults to 200.
     sql_mode
         "mysql" for default MySQL identifiers (backticks) or "ansi" for ANSI-compatible identifiers (double quotes).
     """
     if df.empty is True:
         raise exceptions.EmptyDataFrame("DataFrame cannot be empty.")
+
+    if chunksize < 1:
+        raise exceptions.InvalidArgumentValue("chunksize must be a positive integer.")
 
     _databases.validate_mode(mode=mode, allowed_modes=["append", "overwrite"])
 

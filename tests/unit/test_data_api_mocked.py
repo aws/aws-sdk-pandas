@@ -4,6 +4,7 @@ import re
 from unittest.mock import MagicMock
 
 import pandas as pd
+import pytest
 
 import awswrangler as wr
 from awswrangler.data_api.rds import RdsDataApi
@@ -27,3 +28,22 @@ def test_rds_to_sql_binds_columns_with_spaces_and_hyphens() -> None:
         {"stringValue": "Ada"},
         {"stringValue": "Lovelace"},
     ]
+
+
+@pytest.mark.parametrize("chunksize", [0, -1])
+def test_rds_to_sql_rejects_invalid_chunksize_before_overwrite(chunksize: int) -> None:
+    con = MagicMock(spec=RdsDataApi)
+
+    with pytest.raises(wr.exceptions.InvalidArgumentValue, match="chunksize"):
+        wr.data_api.rds.to_sql(
+            df=pd.DataFrame({"id": [1]}),
+            con=con,
+            table="t",
+            database="db",
+            mode="overwrite",
+            chunksize=chunksize,
+        )
+
+    con.begin_transaction.assert_not_called()
+    con.execute.assert_not_called()
+    con.batch_execute.assert_not_called()
