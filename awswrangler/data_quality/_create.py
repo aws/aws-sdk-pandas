@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import logging
 import pprint
+import re
 import uuid
 from typing import Any, List, Literal, cast
 
@@ -120,6 +121,12 @@ def create_ruleset(
         raise exceptions.AlreadyExists(f"Ruleset {name} already exists.") from not_found
 
 
+def _get_upsert_keys(df_rules: pd.DataFrame) -> list[Any]:
+    # A negated rule does not replace the other rules of its parameter, e.g. "a" not in ["x"] and "a" matches "[a-z]+"
+    negations = [re.match(r"!=.*|not\s|", str(expression)).group() for expression in df_rules["expression"]]  # type: ignore[union-attr]
+    return [df_rules["rule_type"], df_rules["parameter"], negations]
+
+
 @apply_configs
 def update_ruleset(
     name: str,
@@ -168,9 +175,9 @@ def update_ruleset(
 
     if mode == "upsert":
         df_existing = get_ruleset(name=name, boto3_session=boto3_session)
-        df_existing = df_existing.set_index(keys=["rule_type", "parameter"], drop=False, verify_integrity=True)
+        df_existing = df_existing.set_index(keys=_get_upsert_keys(df_existing), verify_integrity=True)
         df_updated = _rules_to_df(dqdl_rules) if dqdl_rules is not None else df_rules
-        df_updated = df_updated.set_index(keys=["rule_type", "parameter"], drop=False, verify_integrity=True)  # type: ignore[union-attr]
+        df_updated = df_updated.set_index(keys=_get_upsert_keys(df_updated), verify_integrity=True)  # type: ignore[union-attr]
         merged_df = pd.concat([df_existing[~df_existing.index.isin(df_updated.index)], df_updated])
         dqdl_rules = _create_dqdl(merged_df.reset_index(drop=True))
     else:

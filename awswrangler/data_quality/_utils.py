@@ -19,16 +19,20 @@ _logger: logging.Logger = logging.getLogger(__name__)
 _RULESET_EVALUATION_FINAL_STATUSES: list[str] = ["STOPPED", "SUCCEEDED", "FAILED", "TIMEOUT"]
 _RULESET_EVALUATION_WAIT_POLLING_DELAY: float = 1.0  # SECONDS
 
+# The parameter, then the expression that starts at the first operator outside of a quoted string.
+# Grammar: https://github.com/awslabs/dqdl/tree/main/configuration/dqdl
+_PARAMETER_AND_EXPRESSION_REGEX = re.compile(
+    r'((?:"(?:\\.|[^"\\])*"|[^"])*?)\s+((?:[!=<>]|(?:not\s+)?(?:between|in|matches)\s).*)'
+)
+
 
 def _parse_rules(rules: list[str]) -> list[tuple[str, str | None, str | None]]:
     parsed_rules: list[tuple[str, str | None, str | None]] = []
     for rule in rules:
         rule_type, remainder = tuple(rule.split(maxsplit=1))
         if remainder.startswith('"'):
-            expression_regex = r"\s+(?:[=><]|between\s+.+\s+and\s+|in\s+\[.+\]|matches\s+).*"
-            expression_matches = re.findall(expression_regex, remainder)
-            expression = None if len(expression_matches) == 0 else expression_matches[0].strip()
-            parameter = remainder.split(expression)[0].strip() if expression else remainder
+            match = _PARAMETER_AND_EXPRESSION_REGEX.fullmatch(remainder)
+            parameter, expression = match.groups() if match else (remainder, None)
         else:
             expression = remainder
             parameter = None
