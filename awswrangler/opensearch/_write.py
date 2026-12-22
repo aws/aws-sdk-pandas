@@ -656,7 +656,9 @@ https://opendistro.github.io/for-elasticsearch-docs/docs/elasticsearch/rest-api-
             raise e
 
     finally:
-        if enable_refresh_interval:
+        # Only restore when it was actually read and disabled above. Otherwise (e.g. a single bulk chunk)
+        # ``None`` would reset the index's custom ``refresh_interval`` to the cluster default.
+        if enable_refresh_interval and refresh_interval is not None:
             _set_refresh_interval(client, index, refresh_interval)
 
     return {"success": success, "errors": errors}

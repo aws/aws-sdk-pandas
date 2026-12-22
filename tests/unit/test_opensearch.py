@@ -616,3 +616,47 @@ def test_index_documents_zero_retries_raises_when_use_threads_true():
             use_threads=True,
             max_retries=0,
         )
+
+
+def _refresh_interval_client(current: str = "30s") -> MagicMock:
+    client_mock = MagicMock()
+
+    def perform_request(method, url, headers=None, body=None):
+        if method == "GET":
+            return {"test-index": {"index": {"refresh_interval": current}}}
+        return {"acknowledged": True}
+
+    client_mock.transport.perform_request.side_effect = perform_request
+    return client_mock
+
+
+def _put_refresh_intervals(client_mock: MagicMock) -> list[str]:
+    return [
+        call.kwargs["body"]["index"]["refresh_interval"]
+        for call in client_mock.transport.perform_request.call_args_list
+        if call.args[0] == "PUT"
+    ]
+
+
+def test_index_documents_single_bulk_keeps_custom_refresh_interval():
+    client_mock = _refresh_interval_client()
+    with patch("opensearchpy.helpers.bulk", return_value=(2, [])):
+        wr.opensearch.index_documents(
+            client=client_mock,
+            documents=[{"_id": "1", "name": "foo"}, {"_id": "2", "name": "bar"}],
+            index="test-index",
+        )
+    # The refresh interval is only disabled from the second bulk, so nothing may be written back
+    assert _put_refresh_intervals(client_mock) == []
+
+
+def test_index_documents_multiple_bulks_restore_refresh_interval():
+    client_mock = _refresh_interval_client()
+    with patch("opensearchpy.helpers.bulk", return_value=(1, [])):
+        wr.opensearch.index_documents(
+            client=client_mock,
+            documents=[{"_id": "1", "name": "foo"}, {"_id": "2", "name": "bar"}],
+            index="test-index",
+            bulk_size=1,
+        )
+    assert _put_refresh_intervals(client_mock) == ["-1", "30s"]
