@@ -186,7 +186,7 @@ def to_property_graph(
         raise exceptions.EmptyDataFrame("DataFrame cannot be empty.")
 
     # Loop through items in the DF
-    for index, row in df.iterrows():
+    for position, (_, row) in enumerate(df.iterrows()):
         # build up a query
         if is_update_df:
             g = _build_gremlin_update(g, row, use_header_cardinality)
@@ -194,8 +194,8 @@ def to_property_graph(
             g = _build_gremlin_insert_edges(g, row.to_dict(), use_header_cardinality)
         else:
             g = _build_gremlin_insert_vertices(g, row.to_dict(), use_header_cardinality)
-        # run the query
-        if index > 0 and index + 1 % batch_size == 0:
+        # run the query once `batch_size` rows have been added to the traversal
+        if (position + 1) % batch_size == 0 and position + 1 < len(df.index):
             res = _run_gremlin_insert(client, g)
             if res:
                 g = gremlin.local_traversal_source()
@@ -299,7 +299,7 @@ def to_rdf_graph(
                     <{obj}> . }}; """
             query = query + insert
         # run the query
-        if i > 0 and i % batch_size == 0:
+        if (i + 1) % batch_size == 0:
             res = client.write_sparql(query)
             if res:
                 query = ""
