@@ -830,6 +830,6 @@ def test_start_query_execution_context(kwargs: dict[str, str], expected_context:
     with patch.object(_utils, "_get_workgroup_config", return_value=_wg_config(duckdb=False, managed=True)), patch(
         "awswrangler._utils.client", return_value=client
     ):
-        wr.athena.start_query_execution(sql="SHOW DATABASES", **kwargs)  # type: ignore[arg-type]
+        wr.athena.start_query_execution(sql="SHOW DATABASES", workgroup="wg", **kwargs)  # type: ignore[arg-type]
 
     assert client.start_query_execution.call_args.kwargs.get("QueryExecutionContext") == expected_context
