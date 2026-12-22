@@ -331,3 +331,55 @@ def test_to_rdf_graph_error_identifies_row_and_column():
     message = str(exc_info.value)
     assert "'o'" in message
     assert "row index 1" in message
+
+
+def _vertices_df(rows, index=None):
+    df = pd.DataFrame({"~id": [f"v{i}" for i in range(rows)], "~label": ["person"] * rows})
+    if index is not None:
+        df.index = index
+    return df
+
+
+def _vertices_per_gremlin_write(client):
+    return [call.args[0].count(".addV(") for call in client.write_gremlin.call_args_list]
+
+
+@pytest.mark.parametrize(
+    "rows, expected",
+    [
+        (5, [2, 2, 1]),
+        (4, [2, 2]),  # an exact multiple must not send a trailing empty traversal
+        (1, [1]),
+    ],
+)
+def test_to_property_graph_batches_by_batch_size(rows, expected):
+    client = MagicMock(spec=NeptuneClient)
+    client.write_gremlin.return_value = True
+
+    assert wr.neptune.to_property_graph(client, _vertices_df(rows), batch_size=2) is True
+    assert _vertices_per_gremlin_write(client) == expected
+
+
+def test_to_property_graph_batches_independently_of_dataframe_index():
+    client = MagicMock(spec=NeptuneClient)
+    client.write_gremlin.return_value = True
+
+    # Non-integer index labels used to raise a TypeError at ``index > 0``
+    df = _vertices_df(3, index=["a", "b", "c"])
+    assert wr.neptune.to_property_graph(client, df, batch_size=2) is True
+    assert _vertices_per_gremlin_write(client) == [2, 1]
+
+
+@pytest.mark.parametrize("rows, expected", [(5, [2, 2, 1]), (4, [2, 2])])
+def test_to_rdf_graph_batches_by_batch_size(rows, expected):
+    client = _mock_neptune_client()
+    df = pd.DataFrame(
+        {
+            "s": [f"http://example.org/s{i}" for i in range(rows)],
+            "p": ["http://example.org/p"] * rows,
+            "o": [f"http://example.org/o{i}" for i in range(rows)],
+        }
+    )
+
+    assert wr.neptune.to_rdf_graph(client, df, batch_size=2) is True
+    assert [call.args[0].count("INSERT DATA") for call in client.write_sparql.call_args_list] == expected
