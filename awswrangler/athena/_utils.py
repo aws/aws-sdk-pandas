@@ -164,11 +164,14 @@ def _start_query_execution(
             if kms_key is not None:
                 args["ResultConfiguration"]["EncryptionConfiguration"]["KmsKey"] = kms_key
 
-    # database
+    # database and data source, either can be set without the other
+    query_execution_context: dict[str, str] = {}
     if database is not None:
-        args["QueryExecutionContext"] = {"Database": database}
-        if data_source is not None:
-            args["QueryExecutionContext"]["Catalog"] = data_source
+        query_execution_context["Database"] = database
+    if data_source is not None:
+        query_execution_context["Catalog"] = data_source
+    if query_execution_context:
+        args["QueryExecutionContext"] = query_execution_context
 
     # workgroup
     if workgroup is not None:

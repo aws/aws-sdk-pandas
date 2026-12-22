@@ -813,3 +813,23 @@ def test_generate_create_query_rejects_iceberg_tables(table_type: str) -> None:
     with patch.object(_utils._utils, "client", return_value=glue_client):
         with pytest.raises(wr.exceptions.InvalidArgumentValue, match="Iceberg"):
             wr.athena.generate_create_query(table="t", database="db")
+
+
+@pytest.mark.parametrize(
+    "kwargs,expected_context",
+    [
+        ({"database": "db", "data_source": "cat"}, {"Database": "db", "Catalog": "cat"}),
+        ({"database": "db"}, {"Database": "db"}),
+        ({"data_source": "cat"}, {"Catalog": "cat"}),
+        ({}, None),
+    ],
+)
+def test_start_query_execution_context(kwargs: dict[str, str], expected_context: dict[str, str] | None) -> None:
+    client = MagicMock()
+    client.start_query_execution.return_value = {"QueryExecutionId": "query-id"}
+    with patch.object(_utils, "_get_workgroup_config", return_value=_wg_config(duckdb=False, managed=True)), patch(
+        "awswrangler._utils.client", return_value=client
+    ):
+        wr.athena.start_query_execution(sql="SHOW DATABASES", workgroup="wg", **kwargs)  # type: ignore[arg-type]
+
+    assert client.start_query_execution.call_args.kwargs.get("QueryExecutionContext") == expected_context
