@@ -132,12 +132,13 @@ def _create_security_policy(
 ) -> None:
     if not kwargs:
         kwargs = {}
-    if policy_type == "encryption" and not policy:
-        policy = _get_default_encryption_policy(collection_name, kwargs.get("kms_key_arn"))
-    elif policy_type == "network" and not policy:
-        policy = _get_default_network_policy(collection_name, kwargs.get("vpc_endpoints"))
-    else:
+    if policy_type not in ("encryption", "network"):
         raise exceptions.InvalidArgument(f"Invalid policy type '{policy_type}'.")
+    if not policy:
+        if policy_type == "encryption":
+            policy = _get_default_encryption_policy(collection_name, kwargs.get("kms_key_arn"))
+        else:
+            policy = _get_default_network_policy(collection_name, kwargs.get("vpc_endpoints"))
     try:
         client.create_security_policy(
             name=f"{collection_name}-{policy_type}-policy",
