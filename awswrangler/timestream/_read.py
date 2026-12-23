@@ -170,6 +170,13 @@ def query(
     return pd.DataFrame()
 
 
+def _delete_after_iterate(dfs: Iterator[pd.DataFrame], **kwargs: Any) -> Iterator[pd.DataFrame]:
+    try:
+        yield from dfs
+    finally:
+        s3.delete_objects(**kwargs)
+
+
 @_utils.validate_distributed_kwargs(
     unsupported_kwargs=["boto3_session", "s3_additional_kwargs"],
 )
@@ -227,7 +234,8 @@ def unload(
         If `True` awswrangler iterates on the data by files in the most efficient way without guarantee of chunksize.
         If an `INTEGER` is passed awswrangler will iterate on the data by number of rows equal the received INTEGER.
     keep_files
-        Should keep stage files?
+        Should keep stage files? For chunked Parquet reads, exhaust the iterator
+        to clean up staged files when keep_files is False.
     use_threads
         True to enable concurrent requests, False to disable multiple threads.
         If enabled os.cpu_count() will be used as the max number of threads.
@@ -292,6 +300,7 @@ def unload(
         boto3_session=boto3_session,
     )
     results_path = f"{path}results/"
+    cleanup_deferred = False
     try:
         if unload_format == "CSV":
             column_names: list[str] = _get_column_names_from_metadata(path, boto3_session)
@@ -307,7 +316,7 @@ def unload(
                 s3_additional_kwargs=s3_additional_kwargs,
             )
         else:
-            return s3.read_parquet(
+            result = s3.read_parquet(
                 path=results_path,
                 chunked=chunked,
                 dataset=True,
@@ -316,8 +325,23 @@ def unload(
                 s3_additional_kwargs=s3_additional_kwargs,
                 pyarrow_additional_kwargs=pyarrow_additional_kwargs,
             )
+            if chunked and not keep_files:
+                # Snapshot the keys so delayed cleanup excludes files added during iteration.
+                files = s3.list_objects(
+                    path=path, boto3_session=boto3_session, s3_additional_kwargs=s3_additional_kwargs
+                )
+                chunks = _delete_after_iterate(
+                    cast(Iterator[pd.DataFrame], result),
+                    path=files,
+                    use_threads=use_threads,
+                    boto3_session=boto3_session,
+                    s3_additional_kwargs=s3_additional_kwargs,
+                )
+                cleanup_deferred = True
+                return chunks
+            return result
     finally:
-        if keep_files is False:
+        if keep_files is False and not cleanup_deferred:
             _logger.debug("Deleting objects in S3 path: %s", path)
             s3.delete_objects(
                 path=path,
