@@ -59,6 +59,7 @@ class _QueryMetadata(NamedTuple):
     # Explicit list of S3 data files produced by the query. Used for COPY on Athena DuckDB, which doesn't write a data
     # manifest, so the files are discovered by listing the output location instead.
     data_paths: list[str] | None = None
+    utc_timestamps: list[str] | None = None
 
 
 class _WorkGroupConfig(NamedTuple):
@@ -322,7 +323,7 @@ def _get_result_column_types(
     return get_query_columns_types(query_execution_id=query_execution_id, boto3_session=boto3_session)
 
 
-def _get_query_metadata(
+def _get_query_metadata(  # noqa: PLR0912,PLR0915
     query_execution_id: str,
     boto3_session: boto3.Session | None = None,
     categories: list[str] | None = None,
@@ -360,6 +361,7 @@ def _get_query_metadata(
     converters: dict[str, Any] = {}
     binaries: list[str] = []
     decimal_types: dict[str, str] = {}
+    utc_timestamps: list[str] = []
     col_name: str
     col_type: str
     for col_name, col_type in cols_types.items():
@@ -372,6 +374,11 @@ def _get_query_metadata(
             parse_timestamps.append(col_name)
             if pandas_type == "date":
                 parse_dates.append(col_name)
+        elif pandas_type == "timestamp[ns, tz=UTC][pyarrow]":
+            # Read as strings and parse with pd.to_datetime(..., utc=True) in _fix_csv_types;
+            # pandas.read_csv rejects mixed offsets (e.g. across DST fallback) for UTC Arrow dtypes.
+            dtype[col_name] = "string[pyarrow]"
+            utc_timestamps.append(col_name)
         elif pandas_type == "bytes":
             dtype[col_name] = "string"
             binaries.append(col_name)
@@ -405,6 +412,7 @@ def _get_query_metadata(
         manifest_location=manifest_location,
         raw_payload=_query_execution_payload,
         decimal_types=decimal_types,
+        utc_timestamps=utc_timestamps,
     )
     _logger.debug("Query metadata:\n%s", query_metadata)
     return query_metadata
