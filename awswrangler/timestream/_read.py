@@ -60,16 +60,22 @@ def _process_row(schema: list[dict[str, str]], row: "RowTypeDef") -> list[Any]:
 def _rows_to_df(
     rows: list[list[Any]], schema: list[dict[str, str]], df_metadata: dict[str, str] | None = None
 ) -> pd.DataFrame:
-    df = pd.DataFrame(data=rows, columns=[c["name"] for c in schema])
+    # Convert by position so repeated column names stay independent.
+    df = pd.DataFrame(data=rows, columns=range(len(schema)))
+    for i, col in enumerate(schema):
+        if col["type"] == "BIGINT" and df[i].hasnans:
+            # pandas infers float64 for integers mixed with None, losing precision
+            # above 2**53. Build the nullable array from the original integers.
+            df[i] = pd.array([row[i] for row in rows], dtype="Int64")
+        elif col["type"] == "VARCHAR":
+            df[i] = df[i].astype("string")
+    df.columns = [c["name"] for c in schema]
     if df_metadata:
         try:
             df.attrs = df_metadata
         except AttributeError as ex:
             # Modin does not support attribute assignment
             _logger.error(ex)
-    for col in schema:
-        if col["type"] == "VARCHAR":
-            df[col["name"]] = df[col["name"]].astype("string")
     return df
 
 
