@@ -281,6 +281,8 @@ def to_rdf_graph(
             """DataFrame must contain at least the subject, predicate, and object columns defined or the defaults
             (s, p, o) to be saved to Amazon Neptune"""
         )
+    if df.empty:
+        raise exceptions.EmptyDataFrame("DataFrame cannot be empty.")
 
     query = ""
     # Loop through items in the DF

@@ -331,3 +331,13 @@ def test_to_rdf_graph_error_identifies_row_and_column():
     message = str(exc_info.value)
     assert "'o'" in message
     assert "row index 1" in message
+
+
+@pytest.mark.parametrize("columns", [["s", "p", "o"], ["s", "p", "o", "g"]])
+def test_to_rdf_graph_empty_dataframe(columns):
+    client = _mock_neptune_client()
+    df = pd.DataFrame(columns=columns)
+
+    with pytest.raises(exceptions.EmptyDataFrame):
+        wr.neptune.to_rdf_graph(client, df)
+    client.write_sparql.assert_not_called()
