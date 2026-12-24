@@ -1,13 +1,33 @@
-"""Mocked unit tests for awswrangler.timestream batch load waiting."""
+"""Mocked unit tests for awswrangler.timestream."""
 
 from __future__ import annotations
 
 from unittest.mock import MagicMock, patch
 
+import pandas as pd
 import pytest
 
 import awswrangler as wr
 from awswrangler import exceptions
+
+
+@pytest.mark.parametrize("chunked", [False, True])
+def test_query_preserves_timestamp_nanoseconds(chunked: bool) -> None:
+    times = ["2025-01-01 00:00:00.123456001", "2025-01-01 00:00:00.123456002"]
+    page = {
+        "QueryId": "query-id",
+        "ColumnInfo": [{"Name": "time", "Type": {"ScalarType": "TIMESTAMP"}}],
+        "Rows": [{"Data": [{"ScalarValue": value}]} for value in times],
+    }
+    with patch("awswrangler.timestream._read._utils.client") as client:
+        client.return_value.get_paginator.return_value.paginate.return_value = [page]
+        result = wr.timestream.query("SELECT time FROM events", chunked=chunked)
+        if chunked:
+            assert not isinstance(result, pd.DataFrame)
+            result = next(result)
+
+    assert isinstance(result, pd.DataFrame)
+    assert result["time"].tolist() == [pd.Timestamp(value) for value in times]
 
 
 def test_wait_batch_load_task_failed_raises_with_error_message() -> None:

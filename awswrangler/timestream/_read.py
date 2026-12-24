@@ -30,7 +30,7 @@ def _cast_value(value: str, dtype: str) -> Any:  # noqa: PLR0911
     if dtype == "BOOLEAN":
         return value.lower() == "true"
     if dtype == "TIMESTAMP":
-        return datetime.strptime(value[:-3], "%Y-%m-%d %H:%M:%S.%f")
+        return pd.Timestamp(value)
     if dtype == "DATE":
         return datetime.strptime(value, "%Y-%m-%d").date()
     if dtype == "TIME":
