@@ -438,3 +438,13 @@ def test_catalog_json(path: str, glue_database: str, glue_table: str) -> None:
     )
     partitions_values = wr.catalog.get_partitions(database=glue_database, table=glue_table)
     assert len(partitions_values) == 2
+
+
+def test_drop_duplicated_columns_preserves_marker_label() -> None:
+    marker = "AWSWranglerDuplicatedMarker"
+    df = pd.DataFrame([[1, 2, 3]], columns=["id", "id", marker])
+
+    result = wr.catalog.drop_duplicated_columns(df)
+
+    assert result is df
+    assert result.to_dict("records") == [{"id": 1, marker: 3}]
