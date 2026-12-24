@@ -14,6 +14,7 @@ from typing import TYPE_CHECKING, Any, Iterator, cast
 import boto3
 import botocore.exceptions
 import pandas as pd
+import pyarrow as pa
 from typing_extensions import Literal
 
 from awswrangler import _utils, catalog, exceptions, s3, typing
@@ -87,6 +88,7 @@ def _fix_csv_types_generator(
     binaries: list[str],
     parse_geometry: list[str],
     decimal_types: dict[str, str] | None = None,
+    utc_timestamps: list[str] | None = None,
 ) -> Iterator[pd.DataFrame]:
     """Apply data types cast to a Pandas DataFrames Generator."""
     for df in dfs:
@@ -96,6 +98,7 @@ def _fix_csv_types_generator(
             binaries=binaries,
             parse_geometry=parse_geometry,
             decimal_types=decimal_types,
+            utc_timestamps=utc_timestamps,
         )
 
 
@@ -114,6 +117,7 @@ def _fix_csv_types(
     binaries: list[str],
     parse_geometry: list[str],
     decimal_types: dict[str, str] | None = None,
+    utc_timestamps: list[str] | None = None,
 ) -> pd.DataFrame:
     """Apply data types cast to a Pandas DataFrames."""
     if len(df.index) > 0:
@@ -129,6 +133,9 @@ def _fix_csv_types(
 
     for col, col_type in (decimal_types or {}).items():
         df[col] = df[col].astype(pd.ArrowDtype(athena2pyarrow(col_type)))
+
+    for col in utc_timestamps or ():
+        df[col] = pd.to_datetime(df[col], utc=True).astype(pd.ArrowDtype(pa.timestamp("ns", tz="UTC")))
 
     if geopandas and parse_geometry:
         df = _cast_geometry(df, parse_geometry=parse_geometry)
@@ -265,6 +272,7 @@ def _fetch_csv_result(
             binaries=query_metadata.binaries,
             parse_geometry=query_metadata.parse_geometry,
             decimal_types=query_metadata.decimal_types,
+            utc_timestamps=query_metadata.utc_timestamps,
         )
         df = _apply_query_metadata(df=df, query_metadata=query_metadata)
         if keep_files is False:
@@ -281,6 +289,7 @@ def _fetch_csv_result(
         binaries=query_metadata.binaries,
         parse_geometry=query_metadata.parse_geometry,
         decimal_types=query_metadata.decimal_types,
+        utc_timestamps=query_metadata.utc_timestamps,
     )
     dfs = _add_query_metadata_generator(dfs=dfs, query_metadata=query_metadata)
     if keep_files is False:
@@ -352,6 +361,7 @@ def _build_api_dataframe(
         binaries=query_metadata.binaries,
         parse_geometry=query_metadata.parse_geometry,
         decimal_types=query_metadata.decimal_types,
+        utc_timestamps=query_metadata.utc_timestamps,
     )
     return _apply_query_metadata(df=df, query_metadata=query_metadata)
 

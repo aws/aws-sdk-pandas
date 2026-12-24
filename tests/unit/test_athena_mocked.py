@@ -129,6 +129,131 @@ def test_get_query_metadata_decimal_types(dtype_backend: str, expected_decimal_t
     assert "name" in meta.dtype
 
 
+@pytest.mark.parametrize("column_type", ["TIMESTAMPTZ", "TIMESTAMP WITH TIME ZONE"])
+def test_timezone_aware_timestamp_pyarrow_result_preserves_timezone(column_type: str) -> None:
+    with patch.object(_utils, "get_query_columns_types", return_value={"value": column_type}):
+        metadata = _utils._get_query_metadata(
+            query_execution_id="query-id",
+            query_execution_payload=_V3_S3_RESULTS_PAYLOAD,
+            dtype_backend="pyarrow",
+        )
+
+    df = _read._build_api_dataframe(
+        rows=[["2024-01-02 03:04:05.123456+05:30"]],
+        columns=["value"],
+        query_metadata=metadata,
+        dtype_backend="pyarrow",
+    )
+
+    assert df["value"].dtype == pd.ArrowDtype(pa.timestamp("ns", tz="UTC"))
+    assert df.loc[0, "value"] == pd.Timestamp("2024-01-01 21:34:05.123456", tz="UTC")
+
+
+@pytest.mark.parametrize("column_type", ["TIMESTAMPTZ", "TIMESTAMP WITH TIME ZONE"])
+def test_timezone_aware_timestamp_pyarrow_mixed_offsets(column_type: str) -> None:
+    with patch.object(_utils, "get_query_columns_types", return_value={"value": column_type}):
+        metadata = _utils._get_query_metadata(
+            query_execution_id="query-id",
+            query_execution_payload=_V3_S3_RESULTS_PAYLOAD,
+            dtype_backend="pyarrow",
+        )
+
+    assert metadata.dtype == {"value": "string[pyarrow]"}
+    assert metadata.parse_timestamps == []
+    assert metadata.utc_timestamps == ["value"]
+
+    df = _read._build_api_dataframe(
+        rows=[
+            ["2024-11-03 01:30:00.123456789-04:00"],
+            [None],
+            ["2024-11-03 01:30:00.123456789-05:00"],
+        ],
+        columns=["value"],
+        query_metadata=metadata,
+        dtype_backend="pyarrow",
+    )
+
+    assert df["value"].dtype == pd.ArrowDtype(pa.timestamp("ns", tz="UTC"))
+    assert df.loc[0, "value"] == pd.Timestamp("2024-11-03 05:30:00.123456789", tz="UTC")
+    assert pd.isna(df.loc[1, "value"])
+    assert df.loc[2, "value"] == pd.Timestamp("2024-11-03 06:30:00.123456789", tz="UTC")
+    assert df.loc[2, "value"] - df.loc[0, "value"] == pd.Timedelta(hours=1)
+
+
+@pytest.mark.parametrize("rows", [[], [[None], [None]]])
+def test_timezone_aware_timestamp_pyarrow_empty_and_null_preserve_dtype(rows: list[list[str | None]]) -> None:
+    with patch.object(_utils, "get_query_columns_types", return_value={"value": "TIMESTAMPTZ"}):
+        metadata = _utils._get_query_metadata(
+            query_execution_id="query-id",
+            query_execution_payload=_V3_S3_RESULTS_PAYLOAD,
+            dtype_backend="pyarrow",
+        )
+
+    df = _read._build_api_dataframe(
+        rows=rows,
+        columns=["value"],
+        query_metadata=metadata,
+        dtype_backend="pyarrow",
+    )
+
+    assert df["value"].dtype == pd.ArrowDtype(pa.timestamp("ns", tz="UTC"))
+    assert len(df) == len(rows)
+    assert df["value"].isna().all()
+
+
+@pytest.mark.parametrize("chunksize", [None, 2])
+def test_fetch_csv_result_utc_timestamps_mixed_offsets(chunksize: int | None) -> None:
+    csv_body = '"value"\n"2024-11-03 01:30:00.123456789-04:00"\n""\n"2024-11-03 01:30:00.123456789-05:00"\n'
+    with patch.object(_utils, "get_query_columns_types", return_value={"value": "TIMESTAMPTZ"}):
+        metadata = _utils._get_query_metadata(
+            query_execution_id="query-id",
+            query_execution_payload=_V3_S3_RESULTS_PAYLOAD,
+            dtype_backend="pyarrow",
+        )
+
+    def _fake_read_csv(path: list[str], **kwargs: Any) -> Any:
+        kwargs.pop("use_threads")
+        kwargs.pop("boto3_session")
+        return pd.read_csv(io.StringIO(csv_body), **kwargs)
+
+    with patch.object(_read.s3, "read_csv", side_effect=_fake_read_csv):
+        result = _read._fetch_csv_result(
+            query_metadata=metadata,
+            keep_files=True,
+            chunksize=chunksize,
+            use_threads=False,
+            boto3_session=None,
+            s3_additional_kwargs=None,
+            dtype_backend="pyarrow",
+        )
+
+    if chunksize is None:
+        df = result
+    else:
+        chunks = list(result)
+        assert [len(chunk) for chunk in chunks] == [2, 1]
+        assert all(chunk["value"].dtype == pd.ArrowDtype(pa.timestamp("ns", tz="UTC")) for chunk in chunks)
+        df = pd.concat(chunks, ignore_index=True)
+
+    assert df["value"].dtype == pd.ArrowDtype(pa.timestamp("ns", tz="UTC"))
+    assert df.loc[0, "value"] == pd.Timestamp("2024-11-03 05:30:00.123456789", tz="UTC")
+    assert pd.isna(df.loc[1, "value"])
+    assert df.loc[2, "value"] == pd.Timestamp("2024-11-03 06:30:00.123456789", tz="UTC")
+
+
+def test_get_query_metadata_category_takes_precedence_over_utc_timestamp() -> None:
+    with patch.object(_utils, "get_query_columns_types", return_value={"value": "TIMESTAMPTZ"}):
+        meta = _utils._get_query_metadata(
+            query_execution_id="query-id",
+            query_execution_payload=_V3_S3_RESULTS_PAYLOAD,
+            categories=["value"],
+            dtype_backend="pyarrow",
+        )
+
+    assert meta.dtype == {"value": "category"}
+    assert meta.utc_timestamps == []
+
+
 def test_get_query_metadata_category_takes_precedence_over_decimal() -> None:
     with patch.object(_utils, "get_query_columns_types", return_value={"amount": "decimal(20,2)"}):
         meta = _utils._get_query_metadata(
