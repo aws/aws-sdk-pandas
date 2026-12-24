@@ -3,6 +3,7 @@ from __future__ import annotations
 import re
 from unittest.mock import MagicMock
 
+import numpy as np
 import pandas as pd
 import pytest
 
@@ -30,7 +31,7 @@ def test_rds_to_sql_binds_columns_with_spaces_and_hyphens() -> None:
     ]
 
 
-@pytest.mark.parametrize("chunksize", [0, -1])
+@pytest.mark.parametrize("chunksize", [0, -1, float("nan"), 1.5, True])
 def test_rds_to_sql_rejects_invalid_chunksize_before_overwrite(chunksize: int) -> None:
     con = MagicMock(spec=RdsDataApi)
 
@@ -47,3 +48,19 @@ def test_rds_to_sql_rejects_invalid_chunksize_before_overwrite(chunksize: int) -
     con.begin_transaction.assert_not_called()
     con.execute.assert_not_called()
     con.batch_execute.assert_not_called()
+
+
+@pytest.mark.parametrize("chunksize", [1, np.int64(1)])
+def test_rds_to_sql_accepts_integer_chunksize(chunksize: int) -> None:
+    con = MagicMock(spec=RdsDataApi)
+    con.execute.return_value = pd.DataFrame({"TABLE_NAME": ["t"]})
+
+    wr.data_api.rds.to_sql(
+        df=pd.DataFrame({"id": [1, 2]}),
+        con=con,
+        table="t",
+        database="db",
+        chunksize=chunksize,
+    )
+
+    assert con.batch_execute.call_count == 2

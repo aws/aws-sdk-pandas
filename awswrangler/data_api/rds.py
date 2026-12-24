@@ -10,6 +10,7 @@ from decimal import Decimal
 from typing import TYPE_CHECKING, Any, Callable, TypeVar, cast
 
 import boto3
+import numpy as np
 from typing_extensions import Literal
 
 import awswrangler.pandas as pd
@@ -462,7 +463,7 @@ def to_sql(
     if df.empty is True:
         raise exceptions.EmptyDataFrame("DataFrame cannot be empty.")
 
-    if chunksize < 1:
+    if isinstance(chunksize, bool) or not isinstance(chunksize, (int, np.integer)) or chunksize < 1:
         raise exceptions.InvalidArgumentValue("chunksize must be a positive integer.")
 
     _databases.validate_mode(mode=mode, allowed_modes=["append", "overwrite"])
