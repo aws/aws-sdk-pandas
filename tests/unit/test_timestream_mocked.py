@@ -69,3 +69,21 @@ def test_unload_chunk_read_failure_respects_keep_files(keep_files: bool) -> None
             s3.delete_objects.assert_not_called()
         else:
             s3.delete_objects.assert_called_once()
+
+
+@pytest.mark.parametrize("read_fails", [True, False])
+def test_unload_chunk_cleanup_failure(read_fails: bool, caplog: pytest.LogCaptureFixture) -> None:
+    with patch("awswrangler.timestream._read.unload_to_files"), patch("awswrangler.timestream._read.s3") as s3:
+        s3.read_parquet.return_value = map(int, ["1", "invalid"] if read_fails else ["1"])
+        s3.delete_objects.side_effect = OSError("cleanup failed")
+        chunks = wr.timestream.unload(sql="SELECT 1", path="s3://bucket/stage/", chunked=True, keep_files=False)
+        iterator = iter(chunks)
+        assert next(iterator) == 1
+        if read_fails:
+            with pytest.raises(ValueError, match="invalid literal"):
+                next(iterator)
+            assert "OSError: cleanup failed" in caplog.text
+        else:
+            with pytest.raises(OSError, match="cleanup failed"):
+                next(iterator)
+        s3.delete_objects.assert_called_once()

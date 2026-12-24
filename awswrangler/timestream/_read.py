@@ -173,7 +173,13 @@ def query(
 def _delete_after_iterate(dfs: Iterator[pd.DataFrame], **kwargs: Any) -> Iterator[pd.DataFrame]:
     try:
         yield from dfs
-    finally:
+    except BaseException:
+        try:
+            s3.delete_objects(**kwargs)
+        except Exception:
+            _logger.exception("Failed to delete staged Timestream files while handling an iteration error")
+        raise
+    else:
         s3.delete_objects(**kwargs)
 
 
