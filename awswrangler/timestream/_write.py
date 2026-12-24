@@ -5,7 +5,7 @@ from __future__ import annotations
 import itertools
 import logging
 import time
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import TYPE_CHECKING, Any, Dict, List, Literal, cast
 
 import boto3
@@ -61,6 +61,8 @@ def _format_timestamp(timestamp: int | datetime, time_unit: _TimeUnitLiteral) ->
     if isinstance(timestamp, int):
         return str(round(timestamp / pow(10, _TIME_UNITS_MAPPING[time_unit][0])))
     if isinstance(timestamp, datetime):
+        if timestamp.tzinfo is None:
+            timestamp = timestamp.replace(tzinfo=timezone.utc)
         return str(round(timestamp.timestamp() * pow(10, _TIME_UNITS_MAPPING[time_unit][1])))
     raise exceptions.InvalidArgumentType("`time_col` must be of type timestamp.")
 
@@ -248,6 +250,7 @@ def write(
     Note
     ----
     If ``time_col`` column is supplied, it must be of type timestamp. ``time_unit`` is set to MILLISECONDS by default.
+    Naive datetimes in the time column and TIMESTAMP measures are interpreted as UTC.
     NANOSECONDS is not supported as python datetime objects are limited to microseconds precision.
 
     Parameters

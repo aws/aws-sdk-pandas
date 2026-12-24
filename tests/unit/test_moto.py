@@ -1235,6 +1235,31 @@ def _timestream_df() -> pd.DataFrame:
     )
 
 
+@pytest.mark.parametrize("local_timezone", ["Asia/Kolkata", "America/New_York"], indirect=True)
+def test_timestream_write_uses_utc_for_naive_timestamps(moto_timestream_session: boto3.Session, local_timezone) -> None:
+    captured = _capture_timestream_write_records(moto_timestream_session)
+    naive = datetime(2026, 1, 15, 12)
+    aware = datetime(2026, 1, 15, 17, 30, tzinfo=timezone(timedelta(hours=5, minutes=30)))
+    expected = str(int(aware.timestamp() * 1000))
+    wr.timestream.write(
+        df=pd.DataFrame({"time": [naive], "start": [naive], "end": [aware], "host": ["test"]}),
+        database="sampleDB",
+        table="sampleTable",
+        time_col="time",
+        measure_col=["start", "end"],
+        dimensions_cols=["host"],
+        use_threads=False,
+        boto3_session=moto_timestream_session,
+    )
+
+    record = captured[0]["Records"][0]
+    assert record["Time"] == expected
+    assert record["MeasureValues"] == [
+        {"Name": "start", "Value": expected, "Type": "TIMESTAMP"},
+        {"Name": "end", "Value": expected, "Type": "TIMESTAMP"},
+    ]
+
+
 def test_timestream_write_does_not_mutate_common_attributes(moto_timestream_session: boto3.Session) -> None:
     common_attributes = {"Dimensions": [{"Name": "host", "Value": "h1", "DimensionValueType": "VARCHAR"}]}
     expected = copy.deepcopy(common_attributes)
