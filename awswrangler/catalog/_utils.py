@@ -276,9 +276,12 @@ def drop_duplicated_columns(df: pd.DataFrame) -> pd.DataFrame:
         _logger.warning("Dropping duplicated columns...")
         # A copy: with pandas 3.1 the values of an Arrow-backed column index are read-only
         columns = df.columns.to_numpy(dtype=object, copy=True)
-        columns[duplicated] = "AWSWranglerDuplicatedMarker"
+        marker = "AWSWranglerDuplicatedMarker"
+        while marker in df.columns:
+            marker += "_"
+        columns[duplicated] = marker
         df.columns = columns
-        df.drop(columns="AWSWranglerDuplicatedMarker", inplace=True)
+        df.drop(columns=marker, inplace=True)
     return df
 
 
