@@ -18,6 +18,7 @@ import pandas as pd
 import pyarrow as pa
 import pyarrow.parquet as pq
 import pytest
+from boto3.dynamodb.conditions import Attr, Key
 from botocore.exceptions import ClientError
 from botocore.stub import Stubber
 
@@ -1173,6 +1174,83 @@ def test_dynamodb_read_items_max_items_evaluated_zero(moto_dynamodb_client, moto
     # 5. max_items_evaluated=-1 raises InvalidArgumentValue
     with pytest.raises(wr.exceptions.InvalidArgumentValue):
         wr.dynamodb.read_items(table_name=moto_dynamodb_table, max_items_evaluated=-1)
+
+
+@pytest.fixture(scope="function")
+def moto_dynamodb_sorted_table(moto_dynamodb_client):
+    """Table with a single partition of 8 items, where only the last 4 are active."""
+    table_name = f"table_{_get_unique_suffix()}"
+    moto_dynamodb_client.create_table(
+        TableName=table_name,
+        KeySchema=[{"AttributeName": "pk", "KeyType": "HASH"}, {"AttributeName": "sk", "KeyType": "RANGE"}],
+        AttributeDefinitions=[
+            {"AttributeName": "pk", "AttributeType": "S"},
+            {"AttributeName": "sk", "AttributeType": "N"},
+        ],
+        BillingMode="PAY_PER_REQUEST",
+    )
+    wr.dynamodb.put_items(items=[{"pk": "a", "sk": i, "active": i >= 4} for i in range(8)], table_name=table_name)
+    yield table_name
+
+
+@pytest.mark.parametrize("chunked", [False, True])
+@pytest.mark.parametrize("operation", ["query", "scan"])
+@pytest.mark.parametrize(
+    "max_items_evaluated,page_size,use_filter,expected_limits,expected_sort_keys",
+    [
+        # The filter drops every evaluated item
+        (3, None, True, [3], []),
+        # The filter drops some of the evaluated items
+        (6, None, True, [6], [4, 5]),
+        # Pages end before the limit is reached
+        (5, 2, False, [5, 3, 1], [0, 1, 2, 3, 4]),
+        (5, 2, True, [5, 3, 1], [4]),
+        # The limit is reached in one full page
+        (3, None, False, [3], [0, 1, 2]),
+        # The limit is larger than the table
+        (20, None, True, [20], [4, 5, 6, 7]),
+    ],
+)
+def test_dynamodb_read_items_max_items_evaluated(
+    moto_dynamodb_client,
+    moto_dynamodb_sorted_table,
+    chunked: bool,
+    operation: str,
+    max_items_evaluated: int,
+    page_size: int | None,
+    use_filter: bool,
+    expected_limits: list[int],
+    expected_sort_keys: list[int],
+) -> None:
+    limits = []
+    make_api_call = botocore.client.BaseClient._make_api_call
+
+    def mock_make_api_call(self, operation_name, kwarg):
+        if operation_name.lower() != operation:
+            return make_api_call(self, operation_name, kwarg)
+        limits.append(kwarg["Limit"])
+        # DynamoDB can end a page before reaching the limit, e.g. when it has read 1 MB of data
+        limit = min(kwarg["Limit"], page_size or kwarg["Limit"])
+        return make_api_call(self, operation_name, {**kwarg, "Limit": limit})
+
+    read_kwargs = {}
+    if operation == "query":
+        read_kwargs["key_condition_expression"] = Key("pk").eq("a")
+    if use_filter:
+        read_kwargs["filter_expression"] = Attr("active").eq(True)
+
+    with patch("botocore.client.BaseClient._make_api_call", new=mock_make_api_call):
+        result = wr.dynamodb.read_items(
+            table_name=moto_dynamodb_sorted_table,
+            max_items_evaluated=max_items_evaluated,
+            as_dataframe=False,
+            chunked=chunked,
+            **read_kwargs,
+        )
+        items = [item for chunk in result for item in chunk] if chunked else result
+
+    assert limits == expected_limits
+    assert [int(item["sk"]) for item in items] == expected_sort_keys
 
 
 def test_dynamodb_read_items_missing_single_key(moto_dynamodb_client, moto_dynamodb_table) -> None:
