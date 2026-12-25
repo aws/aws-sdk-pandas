@@ -199,7 +199,6 @@ def _read_scan_chunked(
 
     deserializer = TypeDeserializer()
     next_token: str | None = "init_token"  # Dummy token
-    total_items = 0
 
     kwargs = dict(kwargs)
     if segment is not None:
@@ -214,11 +213,14 @@ def _read_scan_chunked(
             {k: v["B"] if list(v.keys())[0] == "B" else deserializer.deserialize(v) for k, v in d.items()}
             for d in response.get("Items", [])
         ]
-        total_items += len(items)
         yield _utils.list_to_arrow_table(mapping=items, schema=schema) if as_dataframe else items
 
-        if ("Limit" in kwargs) and (total_items >= kwargs["Limit"]):
-            break
+        if "Limit" in kwargs:
+            # "Limit" applies to a single request and DynamoDB enforces it before filtering,
+            # so only request the items which are still left to evaluate
+            kwargs["Limit"] -= response["ScannedCount"]
+            if kwargs["Limit"] <= 0:
+                break
 
         next_token = response.get("LastEvaluatedKey", None)
         if next_token:
@@ -246,17 +248,19 @@ def _read_scan(
 
 def _read_query_chunked(table_name: str, dynamodb_client: "DynamoDBClient", **kwargs: Any) -> Iterator[_ItemsListType]:
     next_token: str | None = "init_token"  # Dummy token
-    total_items = 0
 
     # Handle pagination
     while next_token:
         response = dynamodb_client.query(TableName=table_name, **kwargs)
         items = response.get("Items", [])
-        total_items += len(items)
         yield [_deserialize_item(item) for item in items]
 
-        if ("Limit" in kwargs) and (total_items >= kwargs["Limit"]):
-            break
+        if "Limit" in kwargs:
+            # "Limit" applies to a single request and DynamoDB enforces it before filtering,
+            # so only request the items which are still left to evaluate
+            kwargs["Limit"] -= response["ScannedCount"]
+            if kwargs["Limit"] <= 0:
+                break
 
         next_token = response.get("LastEvaluatedKey", None)
         if next_token:
@@ -552,7 +556,8 @@ def read_items(  # noqa: PLR0912, PLR0915
     allow_full_scan
         If True, allow full table scan without any filtering. Defaults to False.
     max_items_evaluated
-        Limit the number of items evaluated in case of query or scan operations. Defaults to None (all matching items).
+        Limit the total number of items evaluated in case of query or scan operations. `filter_expression` is applied
+        after this limit, so fewer items may be returned. Defaults to None (all matching items).
         When set, `use_threads` is enforced to False.
     dtype_backend
         Which dtype_backend to use, e.g. whether a DataFrame should have NumPy arrays,

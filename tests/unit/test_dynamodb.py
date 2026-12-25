@@ -532,7 +532,11 @@ def test_read_items_limited(
     )
     if chunked:
         df2 = pd.concat(df2)
-    assert df2.shape == (1, len(df.columns))
+    if max_items_evaluated >= len(df):
+        assert df2.shape == (1, len(df.columns))
+    else:
+        # The filter is applied after the limit, so the match may not be among the evaluated items
+        assert len(df2) <= 1
 
     df3 = wr.dynamodb.read_items(
         table_name=dynamodb_table,
