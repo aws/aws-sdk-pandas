@@ -355,9 +355,9 @@ def _filter_log_events(
         "logStreamNames": log_stream_names,
         "limit": limit,
     }
-    if start_timestamp:
+    if start_timestamp is not None:
         args["startTime"] = start_timestamp
-    if end_timestamp:
+    if end_timestamp is not None:
         args["endTime"] = end_timestamp
     if filter_pattern:
         args["filterPattern"] = filter_pattern
