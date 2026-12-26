@@ -454,10 +454,16 @@ def test_pyarrow_types_from_pandas_maps_uuid_objects_to_string() -> None:
 
 
 @pytest.mark.parametrize("dtype", ["int8", "int16", "int32", "int64", "uint8", "uint16", "uint32", "uint64", "bool"])
-def test_pyarrow_types_from_pandas_numpy_columns(dtype):
+def test_pyarrow_types_from_pandas_numpy_columns(dtype: str) -> None:
     df = pd.DataFrame({"value": np.array([0, 1], dtype=dtype), "ignored": [1, 2]})
     expected = pa.Schema.from_pandas(df, preserve_index=False).field("value").type
     assert _data_types.pyarrow_types_from_pandas(df, index=False, ignore_cols=["ignored"]) == {
         "value": expected,
         "ignored": None,
     }
+
+
+def test_pyarrow_types_from_pandas_rejects_invalid_utf8_integer_column_name() -> None:
+    df = pd.DataFrame([[1]], columns=pd.Index(["a\udcff"], dtype=object))
+    with pytest.raises(UnicodeEncodeError):
+        _data_types.pyarrow_types_from_pandas(df, index=False)
