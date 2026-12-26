@@ -178,7 +178,7 @@ def run_query(
 
     Returns
     -------
-        Result.
+        Rows from all result pages.
 
     Examples
     --------
@@ -198,7 +198,15 @@ def run_query(
         boto3_session=boto3_session,
     )
     response: dict[str, Any] = wait_query(query_id=query_id, boto3_session=boto3_session)
-    return cast(List[List[Dict[str, str]]], response["results"])
+    results = cast(List[List[Dict[str, str]]], response["results"])
+    if response.get("nextToken"):
+        client_logs = _utils.client(service_name="logs", session=boto3_session)
+        while token := response.get("nextToken"):
+            # Older botocore stubs predate pagination. Only send nextToken when the service supplies it.
+            args: dict[str, Any] = {"queryId": query_id, "nextToken": token}
+            response = cast(Dict[str, Any], client_logs.get_query_results(**args))
+            results.extend(response["results"])
+    return results
 
 
 def read_logs(
