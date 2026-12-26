@@ -115,10 +115,12 @@ def _df_to_table(
 ) -> pa.Table:
     table: pa.Table = pa.Table.from_pandas(df=df, schema=schema, nthreads=cpus, preserve_index=index, safe=True)
     if dtype:
+        column_indices = {name: i for i, name in enumerate(table.column_names)}
+        df_dtypes = df.dtypes
         for col_name, col_type in dtype.items():
-            if col_name in table.column_names:
-                col_index = table.column_names.index(col_name)
-                pyarrow_dtype = athena2pyarrow(col_type, df.dtypes.get(col_name))
+            col_index = column_indices.get(col_name)
+            if col_index is not None:
+                pyarrow_dtype = athena2pyarrow(col_type, df_dtypes.get(col_name))
                 field = pa.field(name=col_name, type=pyarrow_dtype)
                 table = table.set_column(col_index, field, table.column(col_name).cast(pyarrow_dtype))
                 _logger.debug("Casting column %s (%s) to %s (%s)", col_name, col_index, col_type, pyarrow_dtype)
