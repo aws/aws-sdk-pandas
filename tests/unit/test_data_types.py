@@ -451,3 +451,13 @@ def test_pyarrow_types_from_pandas_maps_uuid_objects_to_string() -> None:
         )["id"]
         == "VARCHAR(255)"
     )
+
+
+@pytest.mark.parametrize("dtype", ["int8", "int16", "int32", "int64", "uint8", "uint16", "uint32", "uint64", "bool"])
+def test_pyarrow_types_from_pandas_numpy_columns(dtype):
+    df = pd.DataFrame({"value": np.array([0, 1], dtype=dtype), "ignored": [1, 2]})
+    expected = pa.Schema.from_pandas(df, preserve_index=False).field("value").type
+    assert _data_types.pyarrow_types_from_pandas(df, index=False, ignore_cols=["ignored"]) == {
+        "value": expected,
+        "ignored": None,
+    }

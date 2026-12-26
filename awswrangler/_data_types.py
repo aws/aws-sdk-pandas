@@ -597,6 +597,14 @@ def pyarrow_types_from_pandas(  # noqa: PLR0912,PLR0915
         dtype_str = str(dtype)
         if name in ignore_cols:
             cols_dtypes[name] = None
+        elif (
+            isinstance(dtype, np.dtype)
+            and dtype.isnative
+            and dtype.kind in "biu"
+            and isinstance(name, str)
+            and df.columns.is_unique
+        ):
+            cols_dtypes[name] = pa.from_numpy_dtype(dtype)
         elif dtype_str == "Int8":
             cols_dtypes[name] = pa.int8()
         elif dtype_str == "Int16":
