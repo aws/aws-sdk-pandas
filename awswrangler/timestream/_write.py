@@ -38,7 +38,9 @@ _TimeUnitLiteral = Literal["MILLISECONDS", "SECONDS", "MICROSECONDS", "NANOSECON
 
 def _df2list(df: pd.DataFrame) -> list[list[Any]]:
     """Extract Parameters."""
-    parameters: list[list[Any]] = df.values.tolist()
+    # Avoid promoting integers to floats without changing how datetime-only frames are converted.
+    values = df.to_numpy(dtype=object) if any(dtype.kind in "iu" for dtype in df.dtypes) else df.values
+    parameters: list[list[Any]] = values.tolist()
     for i, row in enumerate(parameters):
         for j, value in enumerate(row):
             if pd.isna(value):

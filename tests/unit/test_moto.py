@@ -24,6 +24,7 @@ from botocore.stub import Stubber
 import awswrangler as wr
 from awswrangler._distributed import EngineEnum
 from awswrangler.exceptions import InvalidArgumentCombination, InvalidArgumentValue
+from awswrangler.timestream._write import _df2list
 
 from .._utils import _get_unique_suffix, ensure_data_types, get_df_csv, get_df_list
 
@@ -1325,6 +1326,70 @@ def test_timestream_write_common_attributes_take_precedence(moto_timestream_sess
     assert captured[0]["CommonAttributes"]["TimeUnit"] == "SECONDS"
     assert captured[0]["CommonAttributes"]["Version"] == 9
     assert captured[0]["Records"][0]["Time"] == "1704067200"
+
+
+def test_timestream_write_preserves_mixed_numeric_measures(moto_timestream_session: boto3.Session) -> None:
+    captured = _capture_timestream_write_records(moto_timestream_session)
+    df = pd.DataFrame({"counter": [9007199254740993, 7], "load": [0.5, float("nan")]}, index=[10, 20])
+
+    wr.timestream.write(
+        df=df,
+        database="sampleDB",
+        table="sampleTable",
+        measure_col=["counter", "load"],
+        measure_name="metrics",
+        common_attributes={"Time": "1700000000000", "Dimensions": [{"Name": "host", "Value": "test"}]},
+        boto3_session=moto_timestream_session,
+        use_threads=False,
+    )
+
+    assert len(captured) == 1
+    first, second = captured[0]["Records"]
+    assert first["MeasureValues"] == [
+        {"Name": "counter", "Value": "9007199254740993", "Type": "BIGINT"},
+        {"Name": "load", "Value": "0.5", "Type": "DOUBLE"},
+    ]
+    assert second["MeasureValues"] == [{"Name": "counter", "Value": "7", "Type": "BIGINT"}]
+
+
+def test_timestream_row_conversion_preserves_timestamps_and_nulls() -> None:
+    timestamp = datetime(2024, 1, 2, 3, 4, 5, 123456, tzinfo=timezone.utc)
+    df = pd.DataFrame(
+        {
+            "time": [pd.Timestamp(timestamp), pd.NaT],
+            "counter": pd.Series([9007199254740993, pd.NA], dtype="Int64"),
+            "load": [0.5, float("nan")],
+        }
+    )
+
+    rows = _df2list(df)
+
+    assert rows == [[timestamp, 9007199254740993, 0.5], [None, None, None]]
+    assert type(rows[0][0]) is datetime
+    assert type(rows[0][1]) is int
+
+
+@pytest.mark.parametrize("local_timezone", ["America/Los_Angeles"], indirect=True)
+def test_timestream_write_time_only_frame(moto_timestream_session: boto3.Session, local_timezone: str) -> None:
+    captured = _capture_timestream_write_records(moto_timestream_session)
+    df = pd.DataFrame({"time": pd.Series(["2024-01-01"], dtype="datetime64[ns]")})
+
+    wr.timestream.write(
+        df=df,
+        database="sampleDB",
+        table="sampleTable",
+        time_col="time",
+        measure_name="cpu",
+        common_attributes={
+            "Dimensions": [{"Name": "host", "Value": "test"}],
+            "MeasureValue": "7",
+            "MeasureValueType": "BIGINT",
+        },
+        boto3_session=moto_timestream_session,
+        use_threads=False,
+    )
+
+    assert captured[0]["Records"][0]["Time"] == "1704067200000"
 
 
 def test_redshift_copy_escapes_path_literal() -> None:
