@@ -272,6 +272,7 @@ def describe_log_streams(
     descending: bool | None = False,
     limit: int | None = 50,
     boto3_session: boto3.Session | None = None,
+    max_items: int | None = None,
 ) -> pd.DataFrame:
     """List the log streams for the specified log group, return results as a Pandas DataFrame.
 
@@ -292,9 +293,13 @@ def describe_log_streams(
         If the value is to False, results are returned in ascending order.
         The default value is False.
     limit
-        The maximum number of items returned. The default is up to 50 items.
+        The page size of each DescribeLogStreams call (at most 50). The default is 50.
+        It does not cap the number of items returned, see ``max_items``.
     boto3_session
         The default boto3 session will be used if **boto3_session** is ``None``.
+    max_items
+        The maximum number of log streams to return. Pagination stops once it is reached.
+        If None (default), all log streams are returned.
 
     Returns
     -------
@@ -314,8 +319,9 @@ def describe_log_streams(
         "logGroupName": log_group_name,
         "descending": descending,
         "orderBy": order_by,
-        "limit": limit,
     }
+    if limit is not None:
+        args["limit"] = limit
     if log_stream_name_prefix and order_by == "LogStreamName":
         args["logStreamNamePrefix"] = log_stream_name_prefix
     elif log_stream_name_prefix and order_by == "LastEventTime":
@@ -323,15 +329,13 @@ def describe_log_streams(
             "Cannot call describe_log_streams with both `log_stream_name_prefix` and order_by equal 'LastEventTime'"
         )
     log_streams: list[dict[str, Any]] = []
-    response = client_logs.describe_log_streams(**args)
-
-    log_streams += cast(List[Dict[str, Any]], response["logStreams"])
-    while "nextToken" in response:
-        response = client_logs.describe_log_streams(
-            **args,
-            nextToken=response["nextToken"],
-        )
+    while max_items is None or len(log_streams) < max_items:
+        response = client_logs.describe_log_streams(**args)
         log_streams += cast(List[Dict[str, Any]], response["logStreams"])
+        if "nextToken" not in response:
+            break
+        args["nextToken"] = response["nextToken"]
+    log_streams = log_streams[:max_items]
     if log_streams:
         df: pd.DataFrame = pd.DataFrame(log_streams)
         df["logGroupName"] = log_group_name
