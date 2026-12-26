@@ -18,6 +18,7 @@ import pandas as pd
 import pyarrow as pa
 import pyarrow.parquet as pq
 import pytest
+from boto3.dynamodb.conditions import Attr, Key
 from botocore.exceptions import ClientError
 from botocore.stub import Stubber
 
@@ -917,6 +918,27 @@ def test_dynamodb_basic_usage(moto_dynamodb_client, moto_dynamodb_table):
     wr.dynamodb.delete_items(items=items, table_name=moto_dynamodb_table)
     table = wr.dynamodb.get_table(table_name=moto_dynamodb_table)
     assert table.item_count == 0
+
+
+@pytest.mark.parametrize("use_key_object", [False, True])
+@pytest.mark.parametrize("key,expected", [(1, []), (2, [{"key": 2, "state": "ready"}])])
+def test_dynamodb_read_items_preserves_caller_placeholders(moto_dynamodb_table, use_key_object, key, expected):
+    wr.dynamodb.put_items(
+        table_name=moto_dynamodb_table, items=[{"key": 1, "state": "pending"}, {"key": 2, "state": "ready"}]
+    )
+
+    # The string expression uses the aliases that the other expression
+    # would normally generate for its first attribute and value.
+    items = wr.dynamodb.read_items(
+        table_name=moto_dynamodb_table,
+        key_condition_expression=Key("key").eq(key) if use_key_object else "#n0 = :v0",
+        filter_expression="#kn0 = :kv0" if use_key_object else Attr("state").eq("ready"),
+        expression_attribute_names={"#kn0": "state"} if use_key_object else {"#n0": "key"},
+        expression_attribute_values={":kv0": "ready"} if use_key_object else {":v0": key},
+        as_dataframe=False,
+    )
+
+    assert items == expected
 
 
 def test_dynamodb_fail_on_invalid_items(moto_dynamodb_client, moto_dynamodb_table):

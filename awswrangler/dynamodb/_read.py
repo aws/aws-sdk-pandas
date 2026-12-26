@@ -456,16 +456,25 @@ class _ExpressionTuple(NamedTuple):
     attribute_value_placeholders: dict[str, Any]
 
 
+class _ReadConditionExpressionBuilder(ConditionExpressionBuilder):
+    """Keep key and filter placeholders distinct from each other and the caller's aliases."""
+
+    def __init__(self, is_key_condition: bool, reserved_placeholders: set[str]) -> None:
+        super().__init__()
+        prefix = "k" if is_key_condition else ""
+        while any(token.startswith((f"#{prefix}n", f":{prefix}v")) for token in reserved_placeholders):
+            prefix += "x"
+        self._name_placeholder = f"{prefix}n"
+        self._value_placeholder = f"{prefix}v"
+
+
 def _convert_condition_base_to_expression(
-    key_condition_expression: ConditionBase, is_key_condition: bool, serializer: TypeSerializer
-) -> dict[str, Any]:
-    builder = ConditionExpressionBuilder()
-
-    # Use different namespaces for key and filter conditions
-    if is_key_condition:
-        builder._name_placeholder = "kn"
-        builder._value_placeholder = "kv"
-
+    key_condition_expression: ConditionBase,
+    is_key_condition: bool,
+    serializer: TypeSerializer,
+    reserved_placeholders: set[str],
+) -> _ExpressionTuple:
+    builder = _ReadConditionExpressionBuilder(is_key_condition, reserved_placeholders)
     expression = builder.build_expression(key_condition_expression, is_key_condition=is_key_condition)
 
     return _ExpressionTuple(
@@ -718,12 +727,16 @@ def read_items(  # noqa: PLR0912, PLR0915
     if index_name:
         kwargs["IndexName"] = index_name
 
+    reserved_placeholders = set(expression_attribute_names or ()) | set(expression_attribute_values or ())
     if key_condition_expression:
         if isinstance(key_condition_expression, str):
             kwargs["KeyConditionExpression"] = key_condition_expression
         else:
             expression_tuple = _convert_condition_base_to_expression(
-                key_condition_expression, is_key_condition=True, serializer=serializer
+                key_condition_expression,
+                is_key_condition=True,
+                serializer=serializer,
+                reserved_placeholders=reserved_placeholders,
             )
             kwargs["KeyConditionExpression"] = expression_tuple.condition_expression
 
@@ -741,7 +754,10 @@ def read_items(  # noqa: PLR0912, PLR0915
             kwargs["FilterExpression"] = filter_expression
         else:
             expression_tuple = _convert_condition_base_to_expression(
-                filter_expression, is_key_condition=False, serializer=serializer
+                filter_expression,
+                is_key_condition=False,
+                serializer=serializer,
+                reserved_placeholders=reserved_placeholders,
             )
             kwargs["FilterExpression"] = expression_tuple.condition_expression
 
