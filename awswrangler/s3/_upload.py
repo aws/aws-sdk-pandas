@@ -39,8 +39,9 @@ def upload(
         If integer is provided, specified number is used.
     boto3_session
         The default boto3 session will be used if boto3_session receive None.
-    pyarrow_additional_kwargs
-        Forward to botocore requests, only "SSECustomerAlgorithm" and "SSECustomerKey" arguments will be considered.
+    s3_additional_kwargs
+        Forwarded to botocore requests.
+        e.g. s3_additional_kwargs={'ServerSideEncryption': 'aws:kms', 'SSEKMSKeyId': 'YOUR_KMS_KEY_ARN'}
 
     Returns
     -------
@@ -56,7 +57,7 @@ def upload(
     Uploading a file using a file-like object
 
     >>> import awswrangler as wr
-    >>> with open(file='./key', mode='wb') as local_f:
+    >>> with open(file='./key', mode='rb') as local_f:
     >>>     wr.s3.upload(local_file=local_f, path='s3://bucket/key')
 
     """
