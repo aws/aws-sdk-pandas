@@ -202,7 +202,9 @@ def run_query(
     if response.get("nextToken"):
         client_logs = _utils.client(service_name="logs", session=boto3_session)
         while token := response.get("nextToken"):
-            response = client_logs.get_query_results(queryId=query_id, nextToken=token)
+            # Older botocore stubs predate pagination. Only send nextToken when the service supplies it.
+            args: dict[str, Any] = {"queryId": query_id, "nextToken": token}
+            response = cast(Dict[str, Any], client_logs.get_query_results(**args))
             results.extend(response["results"])
     return results
 
