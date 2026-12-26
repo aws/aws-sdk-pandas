@@ -603,6 +603,7 @@ def pyarrow_types_from_pandas(  # noqa: PLR0912,PLR0915
             and dtype.kind in "biu"
             and type(name) is str
             and df.columns.is_unique
+            and not df.attrs
         ):
             # Leave invalid field names to Arrow in the original inference order.
             try:
