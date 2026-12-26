@@ -291,14 +291,15 @@ def _fetch_txt_result(
 def _parse_describe_table(df: pd.DataFrame) -> pd.DataFrame:
     origin_df_dict = df.to_dict()
     target_df_dict: dict[str, list[str | bool]] = {"Column Name": [], "Type": [], "Partition": [], "Comment": []}
+    column_positions: dict[str, int] = {}
     for index, col_name in origin_df_dict["col_name"].items():
         col_name = col_name.strip()  # noqa: PLW2901
         if col_name.startswith("#") or not col_name:
-            pass
-        elif col_name in target_df_dict["Column Name"]:
-            index_col_name = target_df_dict["Column Name"].index(col_name)
-            target_df_dict["Partition"][index_col_name] = True
+            continue
+        if col_name in column_positions:
+            target_df_dict["Partition"][column_positions[col_name]] = True
         else:
+            column_positions[col_name] = len(column_positions)
             target_df_dict["Column Name"].append(col_name)
             target_df_dict["Type"].append(origin_df_dict["data_type"][index].strip())
             target_df_dict["Partition"].append(False)

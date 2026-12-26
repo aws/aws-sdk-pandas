@@ -1716,6 +1716,21 @@ def test_parse_describe_table():
     assert parsed_df["Column Name"].to_list() == ["iint8", "iint16", "iint32", "par0", "par1"]
 
 
+def test_parse_describe_table_preserves_first_column_metadata() -> None:
+    df = pd.DataFrame(
+        {
+            "col_name": [" day ", "id", "# Partition Information", "day"],
+            "data_type": ["date", "int", "", "date"],
+            "comment": ["event date", "", "", ""],
+        }
+    )
+
+    parsed_df = wr.athena._utils._parse_describe_table(df)
+
+    assert parsed_df["Partition"].to_list() == [True, False]
+    assert parsed_df["Comment"].to_list() == ["event date", ""]
+
+
 def test_describe_table(path, glue_database, glue_table, athena_workgroup):
     wr.catalog.create_parquet_table(database=glue_database, table=glue_table, path=path, columns_types={"c0": "int"})
     assert wr.athena.describe_table(database=glue_database, table=glue_table, workgroup=athena_workgroup).shape == (
