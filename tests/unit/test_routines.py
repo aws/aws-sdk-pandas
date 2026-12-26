@@ -10,7 +10,7 @@ logging.getLogger("awswrangler").setLevel(logging.DEBUG)
 
 @pytest.mark.parametrize("use_threads", [True, False])
 @pytest.mark.parametrize("concurrent_partitioning", [True, False])
-def test_routine_0(glue_database, glue_table, path, use_threads, concurrent_partitioning):
+def test_routine_0(glue_database, glue_table, path, use_threads, concurrent_partitioning, athena_workgroup):
     # Round 1 - Warm up
     df = pd.DataFrame({"c0": [0, None]}, dtype="Int64")
     wr.s3.to_parquet(
@@ -30,7 +30,7 @@ def test_routine_0(glue_database, glue_table, path, use_threads, concurrent_part
         concurrent_partitioning=concurrent_partitioning,
     )
 
-    df2 = wr.athena.read_sql_table(glue_table, glue_database, use_threads=use_threads)
+    df2 = wr.athena.read_sql_table(glue_table, glue_database, use_threads=use_threads, workgroup=athena_workgroup)
     assert df.shape == df2.shape
     assert df.c0.sum() == df2.c0.sum()
     parameters = wr.catalog.get_table_parameters(glue_database, glue_table)
@@ -62,7 +62,7 @@ def test_routine_0(glue_database, glue_table, path, use_threads, concurrent_part
         use_threads=use_threads,
         concurrent_partitioning=concurrent_partitioning,
     )
-    df2 = wr.athena.read_sql_table(glue_table, glue_database, use_threads=use_threads)
+    df2 = wr.athena.read_sql_table(glue_table, glue_database, use_threads=use_threads, workgroup=athena_workgroup)
     assert df.shape == df2.shape
     assert df.c1.sum() == df2.c1.sum()
     parameters = wr.catalog.get_table_parameters(glue_database, glue_table)
@@ -95,7 +95,7 @@ def test_routine_0(glue_database, glue_table, path, use_threads, concurrent_part
         use_threads=use_threads,
         concurrent_partitioning=concurrent_partitioning,
     )
-    df2 = wr.athena.read_sql_table(glue_table, glue_database, use_threads=use_threads)
+    df2 = wr.athena.read_sql_table(glue_table, glue_database, use_threads=use_threads, workgroup=athena_workgroup)
     assert len(df.columns) == len(df2.columns)
     assert len(df.index) * 2 == len(df2.index)
     assert df.c1.sum() + 1 == df2.c1.sum()
@@ -128,7 +128,7 @@ def test_routine_0(glue_database, glue_table, path, use_threads, concurrent_part
         use_threads=use_threads,
         concurrent_partitioning=concurrent_partitioning,
     )
-    df2 = wr.athena.read_sql_table(glue_table, glue_database, use_threads=use_threads)
+    df2 = wr.athena.read_sql_table(glue_table, glue_database, use_threads=use_threads, workgroup=athena_workgroup)
     assert len(df2.columns) == 2
     assert len(df2.index) == 9
     assert df2.c1.sum() == 3
@@ -164,7 +164,7 @@ def test_routine_0(glue_database, glue_table, path, use_threads, concurrent_part
         use_threads=use_threads,
         concurrent_partitioning=concurrent_partitioning,
     )
-    df2 = wr.athena.read_sql_table(glue_table, glue_database, use_threads=use_threads)
+    df2 = wr.athena.read_sql_table(glue_table, glue_database, use_threads=use_threads, workgroup=athena_workgroup)
     assert len(df2.columns) == 3
     assert len(df2.index) == 10
     assert df2.c1.sum() == 4
@@ -187,7 +187,7 @@ def test_routine_0(glue_database, glue_table, path, use_threads, concurrent_part
 
 @pytest.mark.parametrize("use_threads", [True, False])
 @pytest.mark.parametrize("concurrent_partitioning", [True, False])
-def test_routine_1(glue_database, glue_table, path, use_threads, concurrent_partitioning):
+def test_routine_1(glue_database, glue_table, path, use_threads, concurrent_partitioning, athena_workgroup):
     # Round 1 - Overwrite Partitioned
     df = pd.DataFrame({"c0": ["foo", None], "c1": [0, 1]})
     wr.s3.to_parquet(
@@ -206,7 +206,7 @@ def test_routine_1(glue_database, glue_table, path, use_threads, concurrent_part
         use_threads=use_threads,
         concurrent_partitioning=concurrent_partitioning,
     )
-    df2 = wr.athena.read_sql_table(glue_table, glue_database, use_threads=use_threads)
+    df2 = wr.athena.read_sql_table(glue_table, glue_database, use_threads=use_threads, workgroup=athena_workgroup)
     assert df.shape == df2.shape
     assert df.c1.sum() == df2.c1.sum()
     parameters = wr.catalog.get_table_parameters(glue_database, glue_table)
@@ -236,7 +236,7 @@ def test_routine_1(glue_database, glue_table, path, use_threads, concurrent_part
         concurrent_partitioning=concurrent_partitioning,
         use_threads=use_threads,
     )
-    df2 = wr.athena.read_sql_table(glue_table, glue_database, use_threads=use_threads)
+    df2 = wr.athena.read_sql_table(glue_table, glue_database, use_threads=use_threads, workgroup=athena_workgroup)
     assert len(df2.columns) == 2
     assert len(df2.index) == 3
     assert df2.c1.sum() == 3
@@ -267,7 +267,7 @@ def test_routine_1(glue_database, glue_table, path, use_threads, concurrent_part
         use_threads=use_threads,
         concurrent_partitioning=concurrent_partitioning,
     )
-    df2 = wr.athena.read_sql_table(glue_table, glue_database, use_threads=use_threads)
+    df2 = wr.athena.read_sql_table(glue_table, glue_database, use_threads=use_threads, workgroup=athena_workgroup)
     assert len(df2.columns) == 3
     assert len(df2.index) == 4
     assert df2.c1.sum() == 6
@@ -283,7 +283,7 @@ def test_routine_1(glue_database, glue_table, path, use_threads, concurrent_part
     assert comments["c2"] == "two"
 
 
-def test_routine_2(glue_database, glue_table, path):
+def test_routine_2(glue_database, glue_table, path, athena_workgroup):
     # Round 1 - Warm up
     df = pd.DataFrame({"c0": [0, None]}, dtype="Int64")
     wr.s3.to_parquet(df=df, path=path, dataset=True, mode="overwrite")
@@ -298,7 +298,7 @@ def test_routine_2(glue_database, glue_table, path):
         columns_comments={"c0": "0"},
     )
     assert wr.catalog.get_table_number_of_versions(table=glue_table, database=glue_database) == 1
-    df2 = wr.athena.read_sql_table(glue_table, glue_database)
+    df2 = wr.athena.read_sql_table(glue_table, glue_database, workgroup=athena_workgroup)
     assert df.shape == df2.shape
     assert df.c0.sum() == df2.c0.sum()
     parameters = wr.catalog.get_table_parameters(glue_database, glue_table)
@@ -324,7 +324,7 @@ def test_routine_2(glue_database, glue_table, path):
         columns_comments={"c1": "1"},
     )
     assert wr.catalog.get_table_number_of_versions(table=glue_table, database=glue_database) == 1
-    df2 = wr.athena.read_sql_table(glue_table, glue_database)
+    df2 = wr.athena.read_sql_table(glue_table, glue_database, workgroup=athena_workgroup)
     assert df.shape == df2.shape
     assert df.c1.sum() == df2.c1.sum()
     parameters = wr.catalog.get_table_parameters(glue_database, glue_table)
@@ -350,7 +350,7 @@ def test_routine_2(glue_database, glue_table, path):
         columns_comments={"c1": "1"},
     )
     assert wr.catalog.get_table_number_of_versions(table=glue_table, database=glue_database) == 1
-    df2 = wr.athena.read_sql_table(glue_table, glue_database)
+    df2 = wr.athena.read_sql_table(glue_table, glue_database, workgroup=athena_workgroup)
     assert len(df.columns) == len(df2.columns)
     assert len(df.index) * 2 == len(df2.index)
     assert df.c1.sum() + 1 == df2.c1.sum()
@@ -378,7 +378,7 @@ def test_routine_2(glue_database, glue_table, path):
         columns_comments={"c1": "1", "c2": "2"},
     )
     assert wr.catalog.get_table_number_of_versions(table=glue_table, database=glue_database) == 1
-    df2 = wr.athena.read_sql_table(glue_table, glue_database)
+    df2 = wr.athena.read_sql_table(glue_table, glue_database, workgroup=athena_workgroup)
     assert len(df2.columns) == 2
     assert len(df2.index) == 9
     assert df2.c1.sum() == 4
@@ -406,7 +406,7 @@ def test_routine_2(glue_database, glue_table, path):
         columns_comments={"c0": "zero", "c1": "one"},
     )
     assert wr.catalog.get_table_number_of_versions(table=glue_table, database=glue_database) == 1
-    df2 = wr.athena.read_sql_table(glue_table, glue_database)
+    df2 = wr.athena.read_sql_table(glue_table, glue_database, workgroup=athena_workgroup)
     assert df.shape == df2.shape
     assert df.c1.sum() == df2.c1.astype(int).sum()
     parameters = wr.catalog.get_table_parameters(glue_database, glue_table)
@@ -433,7 +433,7 @@ def test_routine_2(glue_database, glue_table, path):
         columns_comments={"c0": "zero", "c1": "one"},
     )
     assert wr.catalog.get_table_number_of_versions(table=glue_table, database=glue_database) == 1
-    df2 = wr.athena.read_sql_table(glue_table, glue_database)
+    df2 = wr.athena.read_sql_table(glue_table, glue_database, workgroup=athena_workgroup)
     assert len(df2.columns) == 2
     assert len(df2.index) == 3
     assert df2.c1.astype(int).sum() == 3
@@ -461,7 +461,7 @@ def test_routine_2(glue_database, glue_table, path):
         columns_comments={"c0": "zero", "c1": "one", "c2": "two"},
     )
     assert wr.catalog.get_table_number_of_versions(table=glue_table, database=glue_database) == 1
-    df2 = wr.athena.read_sql_table(glue_table, glue_database)
+    df2 = wr.athena.read_sql_table(glue_table, glue_database, workgroup=athena_workgroup)
     assert len(df2.columns) == 3
     assert len(df2.index) == 4
     assert df2.c1.astype(int).sum() == 6
