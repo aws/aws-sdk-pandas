@@ -8,7 +8,7 @@ import itertools
 import logging
 import math
 import socket
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
 from errno import ESPIPE
 from types import TracebackType
 from typing import TYPE_CHECKING, Any, BinaryIO, Iterator, cast
@@ -446,6 +446,26 @@ class _S3ObjectBase(io.RawIOBase):
                 self._buffer = io.BytesIO()
         return None
 
+    def _discard(self) -> None:
+        """Close a writer without publishing anything written so far."""
+        self._buffer.close()
+        super().close()
+        # A failed part must not replace the exception that brought us here.
+        with suppress(Exception):
+            self._upload_proxy.close()
+        if self._mpu:
+            try:
+                self._client.abort_multipart_upload(
+                    Bucket=self._bucket,
+                    Key=self._key,
+                    UploadId=self._mpu["UploadId"],
+                    **get_botocore_valid_kwargs(
+                        function_name="abort_multipart_upload", s3_additional_kwargs=self._s3_additional_kwargs
+                    ),
+                )
+            except Exception:
+                _logger.warning("Failed to abort multipart upload", exc_info=True)
+
     def readable(self) -> bool:
         """Return whether this object is opened for reading."""
         return "r" in self._mode
@@ -597,6 +617,11 @@ def open_s3_object(
                 write_through=False,
             )
             yield text_s3obj
+    except BaseException:
+        # The write did not finish, so do not let close() publish a partial object.
+        if s3obj is not None and s3obj.writable() and not s3obj.closed:
+            s3obj._discard()
+        raise
     finally:
         if text_s3obj is not None and text_s3obj.closed is False:
             text_s3obj.close()
