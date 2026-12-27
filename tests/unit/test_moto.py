@@ -376,6 +376,36 @@ def test_download_fileobj(moto_s3_client: "S3Client", tmp_path: str) -> None:
     assert local_file.read_bytes() == content
 
 
+@pytest.mark.parametrize("use_threads", [False, 2])
+@pytest.mark.parametrize("size", [4, wr.s3._fs._MIN_WRITE_BLOCK], ids=["single_put", "multipart"])
+@pytest.mark.parametrize("mode", ["wb", "w"])
+def test_write_caller_error_preserves_object(moto_s3_client: "S3Client", use_threads, size, mode) -> None:
+    client = moto_s3_client
+    client.put_object(Bucket="bucket", Key="data", Body=b"original")
+    data = "a" * size if mode == "w" else b"a" * size
+
+    with pytest.raises(ValueError, match="caller failed"):
+        with wr.s3._fs.open_s3_object("s3://bucket/data", mode=mode, s3_client=client, use_threads=use_threads) as f:
+            f.write(data)
+            raise ValueError("caller failed")
+
+    assert client.get_object(Bucket="bucket", Key="data")["Body"].read() == b"original"
+    assert not client.list_multipart_uploads(Bucket="bucket").get("Uploads")
+
+
+@pytest.mark.parametrize("rows", [10, 12000], ids=["single_put", "multipart"])
+def test_to_csv_encoding_error_preserves_object(moto_s3_client: "S3Client", rows) -> None:
+    client = moto_s3_client
+    client.put_object(Bucket="bucket", Key="data", Body=b"original")
+    df = pd.DataFrame({"a": ["x" * 1000] * rows + ["\u00e9"]})
+
+    with pytest.raises(UnicodeEncodeError):
+        wr.s3.to_csv(df, "s3://bucket/data", index=False, encoding="ascii", use_threads=False, chunksize=1000)
+
+    assert client.get_object(Bucket="bucket", Key="data")["Body"].read() == b"original"
+    assert not client.list_multipart_uploads(Bucket="bucket").get("Uploads")
+
+
 def test_upload_download_path(moto_s3_client: "S3Client", tmp_path) -> None:
     path = "s3://bucket/foo.tmp"
     src = tmp_path / "src.tmp"
