@@ -225,7 +225,8 @@ def _read_parquet_chunked(
     version_ids: dict[str, str] | None = None,
     decryption_properties: pyarrow.parquet.encryption.DecryptionConfiguration | None = None,
 ) -> Iterator[pd.DataFrame]:
-    next_slice: pd.DataFrame | None = None
+    pending: list[pd.DataFrame] = []
+    pending_rows = 0
     batch_size = BATCH_READ_BLOCK_SIZE if chunked is True else chunked
 
     for path in paths:
@@ -263,15 +264,23 @@ def _read_parquet_chunked(
                     if chunked is True:
                         yield df
                     else:
-                        if next_slice is not None:
-                            df = _concat_union_categoricals(dfs=[next_slice, df], ignore_index=False)
-                        while len(df.index) >= chunked:
-                            yield df.iloc[:chunked, :].copy()
-                            df = df.iloc[chunked:, :]
-                        if df.empty:
-                            next_slice = None
-                        else:
-                            next_slice = df
+                        # Split before concatenating so dtype promotion in this
+                        # chunk cannot round values reserved for the next one.
+                        remaining = chunked - pending_rows
+                        if len(df) < remaining:
+                            pending.append(df)
+                            pending_rows += len(df)
+                            continue
+
+                        pending.append(df if len(df) == remaining else df.iloc[:remaining].copy(deep=False))
+                        result = (
+                            pending[0]
+                            if len(pending) == 1
+                            else _concat_union_categoricals(dfs=pending, ignore_index=False)
+                        )
+                        pending_rows = len(df) - remaining
+                        pending = [df.iloc[remaining:].copy(deep=False)] if pending_rows else []
+                        yield result.copy()
             else:
                 table = _add_table_partitions(
                     table=pa.Table.from_batches([], schema=schema), path=path, path_root=path_root
@@ -279,8 +288,8 @@ def _read_parquet_chunked(
                 df = _table_to_df(table=table, kwargs=arrow_kwargs)
                 yield df
 
-    if next_slice is not None:
-        yield next_slice
+    if pending:
+        yield pending[0] if len(pending) == 1 else _concat_union_categoricals(dfs=pending, ignore_index=False)
 
 
 @engine.dispatch_on_engine
