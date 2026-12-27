@@ -264,21 +264,23 @@ def _read_parquet_chunked(
                     if chunked is True:
                         yield df
                     else:
-                        # Join small input files once per output chunk. Rebuilding the
-                        # entire prefix after every file copies a quadratic number of rows.
-                        pending.append(df)
-                        pending_rows += len(df.index)
-                        if pending_rows >= chunked:
-                            df = (
-                                pending[0]
-                                if len(pending) == 1
-                                else _concat_union_categoricals(dfs=pending, ignore_index=False)
-                            )
-                            pending.clear()
-                            yield df.iloc[:chunked, :].copy()
-                            pending_rows -= chunked
-                            if pending_rows:
-                                pending.append(df.iloc[chunked:, :])
+                        # Split before concatenating so dtype promotion in this
+                        # chunk cannot round values reserved for the next one.
+                        remaining = chunked - pending_rows
+                        if len(df) < remaining:
+                            pending.append(df)
+                            pending_rows += len(df)
+                            continue
+
+                        pending.append(df if len(df) == remaining else df.iloc[:remaining].copy(deep=False))
+                        result = (
+                            pending[0]
+                            if len(pending) == 1
+                            else _concat_union_categoricals(dfs=pending, ignore_index=False)
+                        )
+                        pending_rows = len(df) - remaining
+                        pending = [df.iloc[remaining:].copy(deep=False)] if pending_rows else []
+                        yield result.copy()
             else:
                 table = _add_table_partitions(
                     table=pa.Table.from_batches([], schema=schema), path=path, path_root=path_root

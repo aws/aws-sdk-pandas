@@ -1,6 +1,7 @@
 """Regression coverage for integer-chunk S3 Parquet reads with many small files."""
 
 from io import BytesIO
+from itertools import permutations
 from unittest.mock import patch
 
 import pandas as pd
@@ -62,15 +63,23 @@ def test_parquet_chunk_join(lengths, chunked, partitioned):
 
 
 @pytest.mark.parametrize("chunked", [6, 10])
-def test_chunked_parquet_preserves_large_ids(chunked):
+@pytest.mark.parametrize("order", list(permutations(range(3))))
+@pytest.mark.parametrize("nullable", [False, True])
+def test_chunked_parquet_preserves_large_ids(chunked, order, nullable):
     # Pairwise concatenation of the integer and missing batches would
     # round the IDs to float64 before the text batch forces object dtype.
     ids = [2**60 + 1, 2**60 + 2]
-    batches = [pa.array(ids), pa.array([None, None], type=pa.float64()), pa.array(["unknown", "other"])]
+    if nullable:
+        ids[1] = None
+    batches = [
+        pa.array(ids, type=pa.int64()),
+        pa.array([None, None], type=pa.float64()),
+        pa.array(["unknown", "other"]),
+    ]
     blobs = {}
-    for i, batch in enumerate(batches):
+    for i, index in enumerate(order):
         buf = BytesIO()
-        pq.write_table(pa.table({"id": batch}), buf)
+        pq.write_table(pa.table({"id": batches[index]}), buf)
         blobs[f"s3://demo/data/{i}.parquet"] = buf.getvalue()
 
     def open_file(path, **kwargs):
@@ -81,6 +90,31 @@ def test_chunked_parquet_preserves_large_ids(chunked):
     ), patch.object(reader, "open_s3_object", open_file):
         (frame,) = wr.s3.read_parquet("s3://demo/data/", chunked=chunked, use_threads=False)
 
-    assert frame["id"].iloc[:2].tolist() == ids
-    assert frame["id"].iloc[2:4].isna().all()
-    assert frame["id"].iloc[4:].tolist() == ["unknown", "other"]
+    for i, index in enumerate(order):
+        actual = frame["id"].iloc[2 * i : 2 * i + 2]
+        expected = batches[index].to_pylist()
+        assert actual.isna().tolist() == [v is None for v in expected]
+        assert actual.dropna().tolist() == [v for v in expected if v is not None]
+
+
+@pytest.mark.parametrize("chunked", [2, 3])
+def test_chunked_parquet_preserves_ids_across_chunk_boundary(chunked):
+    # The decimal belongs to the first chunk only. Concatenating the whole
+    # second file before slicing rounds the ID that belongs to the next chunk.
+    ids = [2**60 + 1, 2**60 + 2]
+    blobs = {}
+    for i, values in enumerate([[1.5] * (chunked - 1), [0, ids[0]], [ids[1]]]):
+        buf = BytesIO()
+        pq.write_table(pa.table({"id": values}), buf)
+        blobs[f"s3://demo/data/{i}.parquet"] = buf.getvalue()
+
+    def open_file(path, **kwargs):
+        return BytesIO(blobs[path])
+
+    with patch.object(reader._utils, "client", return_value=object()), patch.object(
+        reader, "_path2list", return_value=list(blobs)
+    ), patch.object(reader, "open_s3_object", open_file):
+        first, second = wr.s3.read_parquet("s3://demo/data/", chunked=chunked, use_threads=False)
+
+    assert first["id"].tolist() == [1.5] * (chunked - 1) + [0.0]
+    assert second["id"].tolist() == ids
