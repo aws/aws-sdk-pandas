@@ -633,7 +633,7 @@ def pyarrow_types_from_pandas(  # noqa: PLR0912,PLR0915
 
     # Filling cols_dtypes
     for col in cols:
-        _logger.debug("Inferring PyArrow type from column: %s", col)
+        _logger.debug("Inferring PyArrow type from column: %r", col)
         try:
             schema: pa.Schema = pa.Schema.from_pandas(df=df[[col]], preserve_index=False)
         except pa.ArrowInvalid as ex:
