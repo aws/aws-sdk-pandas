@@ -171,7 +171,9 @@ def _list_objects_paginate(  # noqa: PLR0912
                         paths.append(f"s3://{bucket}/{key}")
 
         if prefix != pattern:
-            paths = fnmatch.filter(paths, f"s3://{bucket}/{pattern}")
+            # S3 keys are case-sensitive on every platform, including Windows.
+            path_pattern = f"s3://{bucket}/{pattern}"
+            paths = [path for path in paths if fnmatch.fnmatchcase(path, path_pattern)]
 
         if ignore_suffix is not None:
             paths = [p for p in paths if p.endswith(tuple(ignore_suffix)) is False]
