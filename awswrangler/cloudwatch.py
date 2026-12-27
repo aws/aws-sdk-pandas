@@ -19,8 +19,8 @@ _QUERY_WAIT_POLLING_DELAY: float = 1.0  # SECONDS
 
 
 def _validate_args(
-    start_timestamp: int,
-    end_timestamp: int,
+    start_timestamp: float,
+    end_timestamp: float,
 ) -> None:
     if start_timestamp < 0:
         raise exceptions.InvalidArgument("`start_time` cannot be a negative value.")
@@ -75,8 +75,8 @@ def start_query(
     )
     end_time = end_time if end_time else datetime.datetime.now(tz=datetime.timezone.utc)
 
-    start_timestamp: int = int(1000 * start_time.timestamp())
-    end_timestamp: int = int(1000 * end_time.timestamp())
+    start_timestamp = start_time.timestamp()
+    end_timestamp = end_time.timestamp()
     _logger.debug("start_timestamp: %s", start_timestamp)
     _logger.debug("end_timestamp: %s", end_timestamp)
 
@@ -86,8 +86,9 @@ def start_query(
     )
     args: dict[str, Any] = {
         "logGroupIdentifiers": log_group_names,
-        "startTime": start_timestamp,
-        "endTime": end_timestamp,
+        # StartQuery takes epoch seconds, unlike FilterLogEvents which takes milliseconds.
+        "startTime": int(start_timestamp),
+        "endTime": int(end_timestamp),
         "queryString": query,
     }
     if limit is not None:
