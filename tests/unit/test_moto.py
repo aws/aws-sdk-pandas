@@ -1468,8 +1468,8 @@ def test_cloudwatch_start_query_default_end_time_is_utc_now(local_timezone) -> N
         wr.cloudwatch.start_query(query="fields @timestamp", log_group_names=["log-group"])
 
     args = logs_client.start_query.call_args.kwargs
-    now_milliseconds = int(1000 * datetime.now(tz=timezone.utc).timestamp())
-    assert abs(args["endTime"] - now_milliseconds) < 60_000
+    now_seconds = int(datetime.now(tz=timezone.utc).timestamp())
+    assert abs(args["endTime"] - now_seconds) < 60
     # The default `start_time` remains the Unix epoch.
     assert args["startTime"] == 0
 
@@ -1491,13 +1491,13 @@ def test_cloudwatch_start_query_recent_start_time_with_default_end_time(local_ti
 
     assert query_id == "query-id"
     args = logs_client.start_query.call_args.kwargs
-    assert args["startTime"] == int(1000 * start_time.timestamp())
+    assert args["startTime"] == int(start_time.timestamp())
     assert args["endTime"] > args["startTime"]
 
 
 @pytest.mark.parametrize("local_timezone", ["Asia/Tokyo"], indirect=True)
 def test_cloudwatch_start_query_explicit_times_are_preserved(local_timezone) -> None:
-    # Explicitly passed boundaries keep being converted straight to epoch milliseconds.
+    # Explicitly passed boundaries are converted straight to epoch seconds.
     logs_client = mock.MagicMock()
     logs_client.start_query.return_value = {"queryId": "query-id"}
     start_time = datetime(2024, 1, 1, 0, 0, 0, tzinfo=timezone.utc)
@@ -1512,8 +1512,8 @@ def test_cloudwatch_start_query_explicit_times_are_preserved(local_timezone) -> 
         )
 
     args = logs_client.start_query.call_args.kwargs
-    assert args["startTime"] == 1_704_067_200_000
-    assert args["endTime"] == 1_704_153_600_000
+    assert args["startTime"] == 1_704_067_200
+    assert args["endTime"] == 1_704_153_600
 
 
 def test_emr_default_logging_path_warns() -> None:
