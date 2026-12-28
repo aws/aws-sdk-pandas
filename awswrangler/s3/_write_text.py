@@ -39,7 +39,7 @@ def _get_write_details(path: str, pandas_kwargs: dict[str, Any]) -> tuple[dict[s
         pandas_kwargs["compression"] = infer_compression(path, compression="infer")
     mode: str = "w" if pandas_kwargs.get("compression") is None else "wb"
     encoding: str | None = pandas_kwargs.get("encoding", "utf-8")
-    newline: str | None = pandas_kwargs.get("lineterminator", "")
+    newline = ""  # Disable newline translation, pandas already writes the requested lineterminator
     return pandas_kwargs, mode, encoding, newline
 
 
