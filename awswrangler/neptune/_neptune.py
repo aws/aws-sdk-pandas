@@ -186,7 +186,7 @@ def to_property_graph(
         raise exceptions.EmptyDataFrame("DataFrame cannot be empty.")
 
     # Loop through items in the DF
-    for index, row in df.iterrows():
+    for position, (_, row) in enumerate(df.iterrows()):
         # build up a query
         if is_update_df:
             g = _build_gremlin_update(g, row, use_header_cardinality)
@@ -194,8 +194,8 @@ def to_property_graph(
             g = _build_gremlin_insert_edges(g, row.to_dict(), use_header_cardinality)
         else:
             g = _build_gremlin_insert_vertices(g, row.to_dict(), use_header_cardinality)
-        # run the query
-        if index > 0 and index + 1 % batch_size == 0:
+        # run the query once `batch_size` rows have been added to the traversal
+        if (position + 1) % batch_size == 0 and position + 1 < len(df.index):
             res = _run_gremlin_insert(client, g)
             if res:
                 g = gremlin.local_traversal_source()
@@ -282,24 +282,30 @@ def to_rdf_graph(
             (s, p, o) to be saved to Amazon Neptune"""
         )
 
-    query = ""
-    # Loop through items in the DF
+    # Validate every row and build its statement before sending anything, so that an
+    # invalid cell late in the DataFrame cannot leave earlier batches already written.
+    inserts: list[str] = []
     for i, (_, row) in enumerate(df.iterrows()):
         subject = _validate_iriref_cell(row[subject_column], subject_column, i)
         predicate = _validate_iriref_cell(row[predicate_column], predicate_column, i)
         obj = _validate_iriref_cell(row[object_column], object_column, i)
-        # build up a query
         if is_quads:
             graph = _validate_iriref_cell(row[graph_column], graph_column, i)
-            insert = f"""INSERT DATA {{ GRAPH <{graph}> {{<{subject}>
+            inserts.append(
+                f"""INSERT DATA {{ GRAPH <{graph}> {{<{subject}>
                     <{predicate}> <{obj}> . }} }}; """
-            query = query + insert
+            )
         else:
-            insert = f"""INSERT DATA {{ <{subject}> <{predicate}>
+            inserts.append(
+                f"""INSERT DATA {{ <{subject}> <{predicate}>
                     <{obj}> . }}; """
-            query = query + insert
+            )
+
+    query = ""
+    for i, insert in enumerate(inserts):
+        query = query + insert
         # run the query
-        if i > 0 and i % batch_size == 0:
+        if (i + 1) % batch_size == 0:
             res = client.write_sparql(query)
             if res:
                 query = ""
