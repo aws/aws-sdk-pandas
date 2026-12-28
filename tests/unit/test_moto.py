@@ -340,6 +340,24 @@ def test_csv(moto_s3_client: "S3Client") -> None:
     assert len(df.columns) == 10
 
 
+@pytest.mark.parametrize("lineterminator", ["\r", "\r\n", "|"])
+def test_to_csv_line_endings_match_pandas(moto_s3_client: "S3Client", lineterminator: str) -> None:
+    df = pd.DataFrame({"id": [1, 2], "value": ["ঢাকা\r\nবাংলা", "a\rb\nc"]})
+    wr.s3.to_csv(df=df, path="s3://bucket/test.csv", index=False, lineterminator=lineterminator)
+    body = moto_s3_client.get_object(Bucket="bucket", Key="test.csv")["Body"].read()
+    assert body == df.to_csv(index=False, lineterminator=lineterminator).encode("utf-8")
+
+
+@pytest.mark.parametrize("chunksize", [None, 1])
+def test_read_csv_preserves_quoted_line_endings(moto_s3_client: "S3Client", chunksize: int | None) -> None:
+    body = 'id,value\r\n1,"ঢাকা\r\nবাংলা"\r\n2,"a\rb\nc"\r\n'.encode()
+    moto_s3_client.put_object(Bucket="bucket", Key="test.csv", Body=body)
+    result = wr.s3.read_csv(path="s3://bucket/test.csv", chunksize=chunksize)
+    df = result if isinstance(result, pd.DataFrame) else pd.concat(result)
+    assert df["id"].tolist() == [1, 2]
+    assert df["value"].tolist() == ["ঢাকা\r\nবাংলা", "a\rb\nc"]
+
+
 def test_download_file(moto_s3_client: "S3Client", tmp_path: str) -> None:
     bucket = "bucket"
     key = "foo.tmp"
