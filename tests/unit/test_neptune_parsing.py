@@ -383,3 +383,23 @@ def test_to_rdf_graph_batches_by_batch_size(rows, expected):
 
     assert wr.neptune.to_rdf_graph(client, df, batch_size=2) is True
     assert [call.args[0].count("INSERT DATA") for call in client.write_sparql.call_args_list] == expected
+
+
+@pytest.mark.parametrize("column", ["s", "p", "o", "g"])
+def test_to_rdf_graph_validates_all_rows_before_first_write(column):
+    client = _mock_neptune_client()
+    rows = 3
+    df = pd.DataFrame(
+        {
+            "s": [f"http://example.org/s{i}" for i in range(rows)],
+            "p": ["http://example.org/p"] * rows,
+            "o": [f"http://example.org/o{i}" for i in range(rows)],
+            "g": ["http://example.org/g"] * rows,
+        }
+    )
+    df.loc[rows - 1, column] = "New York"
+
+    with pytest.raises(exceptions.InvalidArgumentValue, match="not a valid IRI"):
+        wr.neptune.to_rdf_graph(client, df, batch_size=2)
+    # The invalid last row must be caught before the first full batch is sent.
+    client.write_sparql.assert_not_called()
