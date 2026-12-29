@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import logging
-from typing import Any, Callable
+from typing import Any, Callable, Sequence
 
 import boto3
 import numpy as np
@@ -23,10 +23,8 @@ def _get_bucketing_series(df: pd.DataFrame, bucketing_info: typing.BucketingInfo
         df[bucketing_info[0]]
         # Prevent "upcasting" mixed types by casting to object
         .astype("O")
-        .apply(
-            lambda row: _get_bucket_number(bucketing_info[1], [row[col_name] for col_name in bucketing_info[0]]),
-            axis="columns",
-        )
+        # raw=True passes each row as a NumPy array, in the order of the selected columns, instead of a Series
+        .apply(lambda values: _get_bucket_number(bucketing_info[1], values), axis="columns", raw=True)
     )
     return bucket_number_series.astype(np.array([pd.CategoricalDtype(range(bucketing_info[1]))]))
 
@@ -37,7 +35,7 @@ def _simulate_overflow(value: int, bits: int = 31, signed: bool = False) -> int:
     return value - base if signed and value.bit_length() == bits else value
 
 
-def _get_bucket_number(number_of_buckets: int, values: list[str | int | bool]) -> int:
+def _get_bucket_number(number_of_buckets: int, values: Sequence[str | int | bool]) -> int:
     hash_code = 0
     for value in values:
         hash_code = 31 * hash_code + _get_value_hash(value)
