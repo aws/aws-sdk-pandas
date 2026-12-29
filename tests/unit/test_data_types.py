@@ -117,6 +117,30 @@ def test_pyarrow2mysql_unsigned_types(dtype, expected):
     assert pyarrow2mysql(dtype, string_type="TEXT") == expected
 
 
+@pytest.mark.parametrize(
+    "dtype,expected",
+    [
+        (pa.decimal128(38, 10), "decimal(38,10)"),
+        (pa.decimal128(10, 2), "decimal(10,2)"),
+    ],
+)
+def test_pyarrow2athena_decimal_within_athena_limit(dtype, expected):
+    assert pyarrow2athena(dtype) == expected
+
+
+@pytest.mark.parametrize("dtype", [pa.decimal256(39, 10), pa.decimal256(76, 10)])
+def test_pyarrow2athena_rejects_decimal_above_athena_precision(dtype):
+    # Athena and the Glue Data Catalog only support decimal precision up to 38. A
+    # decimal(76,10) column type makes CreateTable fail, so it must not be emitted.
+    with pytest.raises(UnsupportedType, match="precision above 38"):
+        pyarrow2athena(dtype)
+
+
+def test_pyarrow2athena_rejects_nested_decimal_above_athena_precision():
+    with pytest.raises(UnsupportedType, match="precision above 38"):
+        pyarrow2athena(pa.list_(pa.decimal256(40, 2)))
+
+
 @pytest.mark.parametrize("series_dtype", [object, pd.StringDtype()])
 def test_cast_pandas_date_vectorizes_iso_strings(monkeypatch, series_dtype):
     df = pd.DataFrame({"event_date": pd.Series(["2024-01-02", None, np.nan, pd.NaT, "2000-02-29"], dtype=series_dtype)})

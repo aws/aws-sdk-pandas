@@ -51,6 +51,11 @@ def pyarrow2athena(  # noqa: PLR0911,PLR0912
     if pa.types.is_dictionary(dtype):
         return pyarrow2athena(dtype=dtype.value_type, ignore_null=ignore_null)
     if pa.types.is_decimal(dtype):
+        if dtype.precision > 38:
+            raise exceptions.UnsupportedType(
+                f"There is no support for decimal precision above 38 in Athena, found decimal({dtype.precision},{dtype.scale}). "
+                "Please cast the column to a precision of 38 or less."
+            )
         return f"decimal({dtype.precision},{dtype.scale})"
     if pa.types.is_list(dtype) or pa.types.is_large_list(dtype) or pa.types.is_fixed_size_list(dtype):
         return f"array<{pyarrow2athena(dtype=dtype.value_type, ignore_null=ignore_null)}>"
