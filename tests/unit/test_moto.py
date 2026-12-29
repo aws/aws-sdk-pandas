@@ -133,6 +133,22 @@ def test_get_bucket_region_succeed(moto_s3_client: "S3Client") -> None:
     assert region == "us-east-1"
 
 
+@pytest.mark.parametrize(
+    "location_constraint,expected",
+    [
+        (None, "us-east-1"),
+        ("", "us-east-1"),
+        ("EU", "eu-west-1"),
+        ("eu-central-1", "eu-central-1"),
+    ],
+)
+def test_get_bucket_region_normalizes_location_constraint(location_constraint: str | None, expected: str) -> None:
+    client = mock.Mock()
+    client.get_bucket_location.return_value = {"LocationConstraint": location_constraint}
+    with mock.patch("awswrangler.s3._describe._utils.client", return_value=client):
+        assert wr.s3.get_bucket_region("bucket") == expected
+
+
 def test_object_not_exist_succeed(moto_s3_client: "S3Client") -> None:
     result = wr.s3.does_object_exist("s3://bucket/test.csv")
     assert result is False

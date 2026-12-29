@@ -233,7 +233,8 @@ def get_bucket_region(bucket: str, boto3_session: boto3.Session | None = None) -
     """
     client_s3 = _utils.client(service_name="s3", session=boto3_session)
     _logger.debug("bucket: %s", bucket)
-    region: str = client_s3.get_bucket_location(Bucket=bucket)["LocationConstraint"]
-    region = "us-east-1" if region is None else region
+    location: str | None = client_s3.get_bucket_location(Bucket=bucket)["LocationConstraint"]
+    # S3 returns None (or an empty value) for us-east-1 and the legacy alias "EU" for eu-west-1
+    region: str = "eu-west-1" if location == "EU" else (location or "us-east-1")
     _logger.debug("region: %s", region)
     return region
