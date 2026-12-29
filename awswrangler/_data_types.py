@@ -891,6 +891,10 @@ def _cast_pandas_column(df: pd.DataFrame, col: str, current_type: str, desired_t
     elif desired_type == "bytes":
         df[col] = df[col].astype("string").str.encode(encoding="utf-8").replace(to_replace={pd.NA: None})
     elif desired_type == "decimal":
+        # Columns that already hold Decimal objects only need their nulls normalized
+        if pd.api.types.is_object_dtype(df[col].dtype) and pd.api.types.infer_dtype(df[col], skipna=True) == "decimal":
+            df[col] = df[col].where(df[col].notna(), None)
+            return df
         # First cast to string
         df = _cast_pandas_column(df=df, col=col, current_type=current_type, desired_type="string")
         # Then cast to decimal
