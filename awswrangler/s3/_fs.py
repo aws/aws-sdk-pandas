@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import codecs
 import concurrent.futures
 import io
 import itertools
@@ -33,6 +34,8 @@ _S3_RETRYABLE_ERRORS: tuple[Any, Any, Any] = (socket.timeout, ConnectionError, R
 
 _MIN_WRITE_BLOCK: int = 5_242_880  # 5 MB (5 * 2**20)
 _MIN_PARALLEL_READ_BLOCK: int = 5_242_880  # 5 MB (5 * 2**20)
+
+_TEXT_BOMS: dict[str, bytes] = {"utf-16": codecs.BOM_UTF16, "utf-32": codecs.BOM_UTF32}
 
 _BOTOCORE_LOADER = Loader()
 _S3_JSON_MODEL = _BOTOCORE_LOADER.load_service_model(service_name="s3", type_name="service-2")
@@ -549,6 +552,11 @@ class _S3ObjectBase(io.RawIOBase):
             raise RuntimeError("File not in write mode.")
         if self.closed:
             raise RuntimeError("I/O operation on closed file.")
+        # TextIOWrapper skips the UTF-16 and UTF-32 byte order marks on non-seekable streams.
+        if self._loc == 0 and self._mode == "w" and data and self._encoding not in ("utf-8", "locale"):
+            bom = _TEXT_BOMS.get(codecs.lookup(self._encoding).name)
+            if bom:
+                self._loc += self._buffer.write(bom)
         n: int = self._buffer.write(data)
         self._loc += n
         if self._buffer.tell() >= _MIN_WRITE_BLOCK:

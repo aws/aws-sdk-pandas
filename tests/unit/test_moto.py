@@ -424,6 +424,19 @@ def test_upload_fileobj(moto_s3_client: "S3Client", tmp_path: str) -> None:
     assert response["Body"].read() == content
 
 
+@pytest.mark.parametrize("encoding", ["utf-16", "UTF16", "utf-32", "utf-16-le", "utf-8-sig"])
+def test_csv_byte_order_mark(moto_s3_client: "S3Client", encoding: str) -> None:
+    path = "s3://bucket/test.csv"
+    df = pd.DataFrame({"id": [1, 2, 3], "text": ["বাংলা", "日本語", "English"]})
+    wr.s3.to_csv(df=df, path=path, index=False, encoding=encoding)
+
+    body = moto_s3_client.get_object(Bucket="bucket", Key="test.csv")["Body"].read()
+    assert body == df.to_csv(index=False).encode(encoding)
+
+    result = wr.s3.read_csv(path=path, encoding=encoding)
+    pd.testing.assert_frame_equal(result, df)
+
+
 def test_read_csv_with_chucksize_and_pandas_arguments(moto_s3_client: "S3Client") -> None:
     path = "s3://bucket/test.csv"
     wr.s3.to_csv(df=get_df_csv(), path=path, index=False)
