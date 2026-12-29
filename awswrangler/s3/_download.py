@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import io
 import logging
 from pathlib import Path
 from typing import Any, cast
@@ -11,6 +12,22 @@ import boto3
 from awswrangler.s3._fs import open_s3_object
 
 _logger: logging.Logger = logging.getLogger(__name__)
+
+
+def _write_all(destination: Any, data: bytes) -> None:
+    offset = 0
+    view = memoryview(data)
+    while offset < len(data):
+        written = destination.write(data if offset == 0 else view[offset:])
+        if written is None:
+            # Some custom sinks accept the full payload without returning a count.
+            # For raw streams None instead means the write would block.
+            if offset == 0 and not isinstance(destination, io.RawIOBase):
+                return
+            raise BlockingIOError("Download destination would block")
+        if type(written) is not int or not 0 < written <= len(data) - offset:
+            raise OSError(f"Invalid write count from download destination: {written!r}")
+        offset += written
 
 
 def download(
@@ -83,4 +100,4 @@ def download(
             local_file.write_bytes(cast(bytes, s3_f.read()))
         else:
             _logger.debug("Downloading file-like object.")
-            local_file.write(s3_f.read())
+            _write_all(local_file, cast(bytes, s3_f.read()))
