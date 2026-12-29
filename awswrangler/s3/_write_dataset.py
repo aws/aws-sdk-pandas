@@ -62,8 +62,8 @@ def _get_value_hash(value: str | int | bool) -> int:
         value_hash = 0
         for byte in value.encode():
             # Hive and Trino hash each byte as a signed Java byte
-            value_hash = value_hash * 31 + (byte - 256 if byte > 127 else byte)
-            value_hash = _simulate_overflow(value_hash)
+            # Keep the low 31 bits, like _simulate_overflow, without a function call for every byte
+            value_hash = (value_hash * 31 + (byte - 256 if byte > 127 else byte)) & 0x7FFFFFFF
         return value_hash
     if isinstance(value, (bool, np.bool_)):
         return int(value)
