@@ -33,6 +33,17 @@ class _LocalMetadataCacheManager:
         self._pqueue: list[tuple[datetime.datetime, str]] = []
         self._max_cache_size = 100
 
+    def _trim_cache(self) -> None:
+        """Enforce `_max_cache_size` by clearing or evicting oldest entries. Must hold `self._lock`."""
+        if self._max_cache_size <= 0:
+            self._cache.clear()
+            self._pqueue.clear()
+            return
+
+        while len(self._cache) > self._max_cache_size and self._pqueue:
+            _, query_execution_id = heappop(self._pqueue)
+            self._cache.pop(query_execution_id, None)
+
     def update_cache(self, items: list["QueryExecutionTypeDef"]) -> None:
         """
         Update the local metadata cache with new query metadata.
@@ -44,8 +55,7 @@ class _LocalMetadataCacheManager:
         """
         with self._lock:
             if self._max_cache_size <= 0:
-                self._cache.clear()
-                self._pqueue.clear()
+                self._trim_cache()
                 return
 
             if self._pqueue:
@@ -64,9 +74,7 @@ class _LocalMetadataCacheManager:
                     heappush(self._pqueue, (item["Status"]["SubmissionDateTime"], query_execution_id))
                 self._cache[query_execution_id] = item
 
-            while len(self._cache) > self._max_cache_size and self._pqueue:
-                _, query_execution_id = heappop(self._pqueue)
-                self._cache.pop(query_execution_id, None)
+            self._trim_cache()
 
     def sorted_successful_generator(self) -> list["QueryExecutionTypeDef"]:
         """
@@ -95,7 +103,9 @@ class _LocalMetadataCacheManager:
 
     @max_cache_size.setter
     def max_cache_size(self, value: int) -> None:
-        self._max_cache_size = value
+        with self._lock:
+            self._max_cache_size = value
+            self._trim_cache()
 
 
 def _parse_select_query_from_possible_ctas(possible_ctas: str) -> str | None:
