@@ -81,3 +81,12 @@ def test_parse_path_invalid_scheme(path):
 def test_get_bucket_number_non_ascii_string():
     # Hive and Trino hash string bytes as signed Java bytes
     assert _get_bucket_number(5, ["São Paulo"]) == 2
+
+
+def test_get_bucket_number_long_string_keeps_low_31_bits() -> None:
+    value = "São Paulo " * 50
+    expected = 0
+    for byte in value.encode():
+        expected = (expected * 31 + (byte - 256 if byte > 127 else byte)) % (1 << 31)
+    # With 2**31 buckets the bucket number of a single value is its hash
+    assert _get_bucket_number(1 << 31, [value]) == expected
