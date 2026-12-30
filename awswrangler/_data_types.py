@@ -866,6 +866,11 @@ def _cast2date(value: Any) -> Any:
 def _cast_pandas_date(column: pd.Series) -> pd.Series:
     non_null = column.dropna()
     if pd.api.types.is_object_dtype(column.dtype):
+        # Columns that already hold date objects (e.g. read from Athena) only need their nulls normalized.
+        # Nulls are dropped first because infer_dtype() reports "date" for datetimes mixed with pd.NA.
+        if pd.api.types.infer_dtype(non_null, skipna=False) == "date":
+            return column.where(column.notna(), None)
+
         is_string = pd.api.types.infer_dtype(non_null, skipna=False) == "string"
     else:
         is_string = not non_null.empty and pd.api.types.is_string_dtype(column.dtype)

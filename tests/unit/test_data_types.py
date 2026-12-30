@@ -117,6 +117,17 @@ def test_pyarrow2mysql_unsigned_types(dtype, expected):
     assert pyarrow2mysql(dtype, string_type="TEXT") == expected
 
 
+def test_cast_pandas_date_objects_only_normalizes_nulls(monkeypatch: pytest.MonkeyPatch) -> None:
+    def fail_scalar_cast(value: object) -> None:
+        raise AssertionError("date objects should not be converted one by one")
+
+    monkeypatch.setattr(_data_types, "_cast2date", fail_scalar_cast)
+    column = pd.Series([datetime.date(2020, 1, 1), None, float("nan"), pd.NaT], dtype=object, index=[3, 1, 2, 0])
+    result = _data_types._cast_pandas_date(column)
+    assert result.tolist() == [datetime.date(2020, 1, 1), None, None, None]
+    assert result.index.tolist() == [3, 1, 2, 0]
+
+
 @pytest.mark.parametrize("series_dtype", [object, pd.StringDtype()])
 def test_cast_pandas_date_vectorizes_iso_strings(monkeypatch, series_dtype):
     df = pd.DataFrame({"event_date": pd.Series(["2024-01-02", None, np.nan, pd.NaT, "2000-02-29"], dtype=series_dtype)})
