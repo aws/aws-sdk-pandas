@@ -110,6 +110,24 @@ class DataApiConnector(ABC):
         pass
 
     @staticmethod
+    def _rows_to_dataframe(rows: list[list[Any]], column_names: list[str]) -> pd.DataFrame:
+        if not rows or not column_names:
+            return pd.DataFrame(rows, columns=column_names)
+
+        # Build by position because a query can return duplicate column names.
+        columns: dict[int, list[Any] | pd.Series] = {}
+        for index in range(len(column_names)):
+            values = [row[index] for row in rows]
+            # Inferring float64 for integers with NULLs would round large longValue fields.
+            if {type(value) for value in values} == {int, type(None)}:
+                columns[index] = pd.Series(values, dtype="Int64")
+            else:
+                columns[index] = values
+        df = pd.DataFrame(columns)
+        df.columns = column_names
+        return df
+
+    @staticmethod
     def _get_column_value(  # noqa: PLR0911
         column_value: dict[str, Any], col_type: str | None = None
     ) -> Any:
