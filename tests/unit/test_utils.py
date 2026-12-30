@@ -1,11 +1,12 @@
 import logging
 import os
 
+import pandas as pd
 import pytest
 
 from awswrangler._utils import ensure_cpu_count, get_even_chunks_sizes, parse_path
 from awswrangler.exceptions import InvalidArgumentValue
-from awswrangler.s3._write_dataset import _get_bucket_number
+from awswrangler.s3._write_dataset import _get_bucket_number, _get_bucketing_series
 
 logging.getLogger("awswrangler").setLevel(logging.DEBUG)
 
@@ -76,6 +77,13 @@ def test_parse_path(path, result):
 def test_parse_path_invalid_scheme(path):
     with pytest.raises(InvalidArgumentValue, match="MUST start with 's3://'"):
         parse_path(path)
+
+
+def test_get_bucketing_series_multiple_columns() -> None:
+    df = pd.DataFrame({"c0": [1, 2, 3], "c1": ["a", "b", "c"]}, index=[5, 5, 9])
+    series = _get_bucketing_series(df=df, bucketing_info=(["c1", "c0"], 7))
+    assert series.index.tolist() == [5, 5, 9]
+    assert series.tolist() == [_get_bucket_number(7, [c1, c0]) for c1, c0 in [("a", 1), ("b", 2), ("c", 3)]]
 
 
 def test_get_bucket_number_non_ascii_string():
