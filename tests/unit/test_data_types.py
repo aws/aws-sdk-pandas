@@ -1,5 +1,6 @@
 import datetime
 import uuid
+from decimal import Decimal
 
 import numpy as np
 import pandas as pd
@@ -16,6 +17,15 @@ from awswrangler._data_types import (
 )
 from awswrangler.athena._write_iceberg import _validate_athena_ddl_type as validate_athena_ddl_type
 from awswrangler.exceptions import InvalidArgumentValue, UnsupportedType
+
+
+def test_cast_decimal_objects_are_kept() -> None:
+    values = [Decimal("1.50"), None, float("nan"), pd.NA, Decimal("-2.25")]
+    df = pd.DataFrame({"c0": pd.Series(values, dtype=object)})
+    result = cast_pandas_with_athena_types(df=df, dtype={"c0": "decimal(10,2)"})
+    assert result["c0"].dtype == object
+    assert result["c0"].tolist() == [Decimal("1.50"), None, None, None, Decimal("-2.25")]
+    assert result["c0"].iloc[0] is values[0]
 
 
 @pytest.mark.parametrize(
