@@ -227,8 +227,7 @@ class RdsDataApi(_connector.DataApiConnector):
             rows.append(row)
 
         column_names: list[str] = [column["name"] for column in result["columnMetadata"]]
-        dataframe = pd.DataFrame(rows, columns=column_names)
-        return dataframe
+        return self._rows_to_dataframe(rows, column_names)
 
 
 def connect(

@@ -169,8 +169,7 @@ class RedshiftDataApi(_connector.DataApiConnector):
                 rows.append(row)
 
         column_names: list[str] = [column["name"] for column in column_metadata]
-        dataframe = pd.DataFrame(rows, columns=column_names)
-        return dataframe
+        return self._rows_to_dataframe(rows, column_names)
 
 
 class RedshiftDataApiWaiter:
