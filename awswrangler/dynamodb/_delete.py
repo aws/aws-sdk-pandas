@@ -22,12 +22,14 @@ def delete_items(
     table_name: str,
     boto3_session: boto3.Session | None = None,
 ) -> None:
-    """Delete all items in the specified DynamoDB table.
+    """Delete specific items from a DynamoDB table by primary key.
 
     Parameters
     ----------
     items
-        List which contains the items that will be deleted.
+        Dictionaries identifying the items to delete. Each dictionary must include
+        the table's partition key and, if the table has one, its sort key.
+        Non-key attributes are ignored.
     table_name
         Name of the Amazon DynamoDB table.
     boto3_session
@@ -35,12 +37,16 @@ def delete_items(
 
     Examples
     --------
-    Writing rows of DataFrame
+    Delete two orders from a table with ``customer_id`` as its partition key
+    and ``order_id`` as its sort key. Other orders for the same customer remain.
 
     >>> import awswrangler as wr
     >>> wr.dynamodb.delete_items(
-    ...     items=[{'key': 1}, {'key': 2, 'value': 'Hello'}],
-    ...     table_name='table'
+    ...     items=[
+    ...         {"customer_id": "C1", "order_id": "O1"},
+    ...         {"customer_id": "C1", "order_id": "O2"},
+    ...     ],
+    ...     table_name="orders",
     ... )
     """
     _logger.debug("Deleting items from DynamoDB table %s", table_name)
