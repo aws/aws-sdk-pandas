@@ -845,6 +845,7 @@ def test_read_sql_query_with_zero_max_local_cache_entries() -> None:
             df = wr.athena.read_sql_query(
                 "SELECT 1 AS a",
                 database="db",
+                workgroup="wg",
                 ctas_approach=False,
                 athena_cache_settings={"max_cache_seconds": 60, "max_local_cache_entries": 0},
             )
