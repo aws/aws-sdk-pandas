@@ -43,6 +43,11 @@ class _LocalMetadataCacheManager:
             List of query execution metadata which is returned by boto3 `batch_get_query_execution()`.
         """
         with self._lock:
+            if self._max_cache_size <= 0:
+                self._cache.clear()
+                self._pqueue.clear()
+                return
+
             if self._pqueue:
                 oldest_item = self._cache.get(self._pqueue[0][1])
                 if oldest_item:
@@ -53,14 +58,15 @@ class _LocalMetadataCacheManager:
                         )
                     )
 
-            cache_oversize = len(self._cache) + len(items) - self._max_cache_size
-            for _ in range(cache_oversize):
+            for item in items:
+                query_execution_id = item["QueryExecutionId"]
+                if query_execution_id not in self._cache:
+                    heappush(self._pqueue, (item["Status"]["SubmissionDateTime"], query_execution_id))
+                self._cache[query_execution_id] = item
+
+            while len(self._cache) > self._max_cache_size and self._pqueue:
                 _, query_execution_id = heappop(self._pqueue)
                 self._cache.pop(query_execution_id, None)
-
-            for item in items[: self._max_cache_size]:
-                heappush(self._pqueue, (item["Status"]["SubmissionDateTime"], item["QueryExecutionId"]))
-                self._cache[item["QueryExecutionId"]] = item
 
     def sorted_successful_generator(self) -> list["QueryExecutionTypeDef"]:
         """

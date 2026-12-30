@@ -15,7 +15,7 @@ import pytest
 
 import awswrangler as wr
 from awswrangler import exceptions
-from awswrangler.athena import _read, _result_stream, _utils
+from awswrangler.athena import _cache, _read, _result_stream, _utils
 
 _DUCKDB = {"SelectedEngineVersion": "DuckDB", "EffectiveEngineVersion": "DuckDB"}
 
@@ -813,3 +813,74 @@ def test_generate_create_query_rejects_iceberg_tables(table_type: str) -> None:
     with patch.object(_utils._utils, "client", return_value=glue_client):
         with pytest.raises(wr.exceptions.InvalidArgumentValue, match="Iceberg"):
             wr.athena.generate_create_query(table="t", database="db")
+
+
+def test_read_sql_query_with_zero_max_local_cache_entries() -> None:
+    manager = _cache._cache_manager
+    orig_cache = manager._cache.copy()
+    orig_pqueue = manager._pqueue.copy()
+    orig_max_size = manager.max_cache_size
+    try:
+        manager._cache.clear()
+        manager._pqueue.clear()
+        manager.max_cache_size = 100
+
+        payload = _payload(_V3, managed=False, QueryExecutionId="qid-zero")
+        client = MagicMock()
+        client.get_work_group.return_value = {
+            "WorkGroup": {
+                "Configuration": {
+                    "EnforceWorkGroupConfiguration": False,
+                    "ResultConfiguration": {"OutputLocation": "s3://bucket/out/"},
+                }
+            }
+        }
+        client.get_paginator.return_value.paginate.return_value = [{"QueryExecutionIds": []}]
+        client.start_query_execution.return_value = {"QueryExecutionId": "qid-zero"}
+        client.get_query_execution.return_value = {"QueryExecution": payload}
+
+        with patch("awswrangler._utils.client", return_value=client), patch.object(
+            _utils, "get_query_columns_types", return_value={"a": "bigint"}
+        ), patch.object(_read, "_fetch_csv_result", return_value=pd.DataFrame({"a": [1]})) as fetch_csv:
+            df = wr.athena.read_sql_query(
+                "SELECT 1 AS a",
+                database="db",
+                ctas_approach=False,
+                athena_cache_settings={"max_cache_seconds": 60, "max_local_cache_entries": 0},
+            )
+
+        fetch_csv.assert_called_once()
+        assert df.to_dict("list") == {"a": [1]}
+        assert len(manager._cache) == 0
+        assert len(manager._pqueue) == 0
+    finally:
+        manager._cache = orig_cache
+        manager._pqueue = orig_pqueue
+        manager.max_cache_size = orig_max_size
+
+
+def test_local_metadata_cache_manager_evicts_oversized_batch_and_deduplicates() -> None:
+    manager = _cache._LocalMetadataCacheManager()
+    manager.max_cache_size = 3
+    items = [
+        {
+            "QueryExecutionId": f"q{i}",
+            "Status": {"State": "SUCCEEDED", "SubmissionDateTime": datetime(2026, 1, 1, 0, 0, i, tzinfo=timezone.utc)},
+        }
+        for i in range(5)
+    ]
+
+    manager.update_cache(items)  # type: ignore[arg-type]
+    assert set(manager._cache) == {"q2", "q3", "q4"}
+    assert len(manager._pqueue) == 3
+
+    # Duplicate QueryExecutionId must not grow or desynchronize _pqueue
+    manager.update_cache([items[3], items[4]])  # type: ignore[arg-type]
+    assert set(manager._cache) == {"q2", "q3", "q4"}
+    assert len(manager._pqueue) == 3
+
+    # Disabling the cache via max_cache_size=0 clears entries without IndexError
+    manager.max_cache_size = 0
+    manager.update_cache([items[4]])  # type: ignore[arg-type]
+    assert manager._cache == {}
+    assert manager._pqueue == []
