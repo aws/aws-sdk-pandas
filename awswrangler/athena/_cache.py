@@ -33,6 +33,17 @@ class _LocalMetadataCacheManager:
         self._pqueue: list[tuple[datetime.datetime, str]] = []
         self._max_cache_size = 100
 
+    def _trim_cache(self) -> None:
+        """Enforce `_max_cache_size` by clearing or evicting oldest entries. Must hold `self._lock`."""
+        if self._max_cache_size <= 0:
+            self._cache.clear()
+            self._pqueue.clear()
+            return
+
+        while len(self._cache) > self._max_cache_size and self._pqueue:
+            _, query_execution_id = heappop(self._pqueue)
+            self._cache.pop(query_execution_id, None)
+
     def update_cache(self, items: list["QueryExecutionTypeDef"]) -> None:
         """
         Update the local metadata cache with new query metadata.
@@ -43,6 +54,10 @@ class _LocalMetadataCacheManager:
             List of query execution metadata which is returned by boto3 `batch_get_query_execution()`.
         """
         with self._lock:
+            if self._max_cache_size <= 0:
+                self._trim_cache()
+                return
+
             if self._pqueue:
                 oldest_item = self._cache.get(self._pqueue[0][1])
                 if oldest_item:
@@ -53,14 +68,13 @@ class _LocalMetadataCacheManager:
                         )
                     )
 
-            cache_oversize = len(self._cache) + len(items) - self._max_cache_size
-            for _ in range(cache_oversize):
-                _, query_execution_id = heappop(self._pqueue)
-                self._cache.pop(query_execution_id, None)
+            for item in items:
+                query_execution_id = item["QueryExecutionId"]
+                if query_execution_id not in self._cache:
+                    heappush(self._pqueue, (item["Status"]["SubmissionDateTime"], query_execution_id))
+                self._cache[query_execution_id] = item
 
-            for item in items[: self._max_cache_size]:
-                heappush(self._pqueue, (item["Status"]["SubmissionDateTime"], item["QueryExecutionId"]))
-                self._cache[item["QueryExecutionId"]] = item
+            self._trim_cache()
 
     def sorted_successful_generator(self) -> list["QueryExecutionTypeDef"]:
         """
@@ -89,7 +103,9 @@ class _LocalMetadataCacheManager:
 
     @max_cache_size.setter
     def max_cache_size(self, value: int) -> None:
-        self._max_cache_size = value
+        with self._lock:
+            self._max_cache_size = value
+            self._trim_cache()
 
 
 def _parse_select_query_from_possible_ctas(possible_ctas: str) -> str | None:
