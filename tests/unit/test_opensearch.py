@@ -288,6 +288,22 @@ def test_index_df(client):
         wr.opensearch.delete_index(client, index)
 
 
+@pytest.mark.parametrize("id_keys", [None, ["event_id"]])
+def test_index_df_preserves_integer_ids_with_float_columns(id_keys) -> None:
+    ids = [2**53, 2**53 + 1]
+    df = pd.DataFrame({"_id": ids, "event_id": ids, "score": [0.25, 0.5]})
+    with patch("opensearchpy.helpers.bulk", return_value=(2, [])) as bulk:
+        wr.opensearch.index_df(
+            client=MagicMock(), df=df, index="events", id_keys=id_keys, enable_refresh_interval=False
+        )
+
+    actions = bulk.call_args.args[1]
+    expected_ids = [str(value) for value in ids] if id_keys else ids
+    assert [action["_id"] for action in actions] == expected_ids
+    assert [action["_source"]["event_id"] for action in actions] == ids
+    assert [action["_source"]["score"] for action in actions] == [0.25, 0.5]
+
+
 def test_index_df_with_array(client):
     index = f"test_index_df_array_{_get_unique_suffix()}"
     try:
