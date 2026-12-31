@@ -158,10 +158,19 @@ def _unwrap_binary(value: Any) -> Any:
     # Boto3 also wraps binary values inside DynamoDB maps, lists and binary sets.
     if isinstance(value, Binary):
         return value.value  # type: ignore[attr-defined]
-    if isinstance(value, dict):
-        return {k: _unwrap_binary(v) for k, v in value.items()}
-    if isinstance(value, (list, set)):
+    if isinstance(value, set) and any(isinstance(v, Binary) for v in value):
         return [_unwrap_binary(v) for v in value]
+    if isinstance(value, (dict, list)):
+        # Keep unchanged containers, especially for scans without binary attributes.
+        result = value
+        entries = value.items() if isinstance(value, dict) else enumerate(value)
+        for key, item in entries:
+            converted = _unwrap_binary(item)
+            if converted is not item:
+                if result is value:
+                    result = value.copy()
+                result[key] = converted
+        return result
     return value
 
 
