@@ -401,7 +401,7 @@ def list_objects(
 
 
 def list_buckets(boto3_session: boto3.Session | None = None) -> list[str]:
-    """List Amazon S3 buckets.
+    """List all general purpose Amazon S3 buckets owned by the caller.
 
     Parameters
     ----------
@@ -414,5 +414,6 @@ def list_buckets(boto3_session: boto3.Session | None = None) -> list[str]:
 
     """
     client_s3 = _utils.client(service_name="s3", session=boto3_session)
-    buckets = client_s3.list_buckets()["Buckets"]
-    return [bucket["Name"] for bucket in buckets]
+    paginator = client_s3.get_paginator("list_buckets")
+    pages = paginator.paginate(PaginationConfig={"PageSize": 1000})
+    return [bucket["Name"] for page in pages for bucket in page.get("Buckets", [])]
