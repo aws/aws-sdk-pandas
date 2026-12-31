@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import codecs
 import datetime
 import itertools
 import json
@@ -54,18 +55,13 @@ def _select_object_content(
         response = client_s3.select_object_content(**args)
 
     payload_records = []
+    # A Records event can end in the middle of a UTF-8 character.
+    decoder = codecs.getincrementaldecoder("utf-8")(errors="ignore")
     partial_record: str = ""
     request_complete: bool = False
     for event in response["Payload"]:
         if "Records" in event:
-            records = (
-                event["Records"]["Payload"]
-                .decode(
-                    encoding="utf-8",
-                    errors="ignore",
-                )
-                .split("\n")
-            )
+            records = decoder.decode(event["Records"]["Payload"]).split("\n")
             records[0] = partial_record + records[0]
             # Record end can either be a partial record or a return char
             partial_record = records.pop()
