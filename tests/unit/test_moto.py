@@ -133,6 +133,24 @@ def test_get_bucket_region_succeed(moto_s3_client: "S3Client") -> None:
     assert region == "us-east-1"
 
 
+def test_list_buckets_across_pages(moto_s3_client: "S3Client") -> None:
+    session = boto3.Session()
+    with Stubber(moto_s3_client) as stubber, patch.object(session, "client", return_value=moto_s3_client):
+        stubber.add_response(
+            "list_buckets",
+            {"Buckets": [{"Name": "first-bucket"}], "ContinuationToken": "next-page"},
+            {"MaxBuckets": 1000},
+        )
+        stubber.add_response(
+            "list_buckets",
+            {"Buckets": [{"Name": "second-bucket"}]},
+            {"MaxBuckets": 1000, "ContinuationToken": "next-page"},
+        )
+
+        assert wr.s3.list_buckets(boto3_session=session) == ["first-bucket", "second-bucket"]
+        stubber.assert_no_pending_responses()
+
+
 def test_object_not_exist_succeed(moto_s3_client: "S3Client") -> None:
     result = wr.s3.does_object_exist("s3://bucket/test.csv")
     assert result is False
