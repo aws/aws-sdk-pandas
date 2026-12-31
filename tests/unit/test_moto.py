@@ -1175,6 +1175,18 @@ def test_dynamodb_read_items_max_items_evaluated_zero(moto_dynamodb_client, moto
         wr.dynamodb.read_items(table_name=moto_dynamodb_table, max_items_evaluated=-1)
 
 
+@pytest.mark.parametrize("chunked", [False, True])
+@pytest.mark.parametrize("options", [{"partition_values": [1]}, {"allow_full_scan": True}])
+def test_dynamodb_read_items_nested_binary(moto_dynamodb_table, options, chunked) -> None:
+    item = {"key": 1, "payload": {"parts": [b"\x00", b"\xff"]}, "blobs": {b"a", b"b"}}
+    wr.dynamodb.put_items(items=[item], table_name=moto_dynamodb_table)
+
+    result = wr.dynamodb.read_items(table_name=moto_dynamodb_table, use_threads=False, chunked=chunked, **options)
+    df = next(result) if chunked else result
+    assert list(df["payload"].iloc[0]["parts"]) == [b"\x00", b"\xff"]
+    assert set(df["blobs"].iloc[0]) == {b"a", b"b"}
+
+
 def test_dynamodb_read_items_missing_single_key(moto_dynamodb_client, moto_dynamodb_table) -> None:
     wr.dynamodb.put_items(items=[{"key": 1, "value": "A"}], table_name=moto_dynamodb_table)
 

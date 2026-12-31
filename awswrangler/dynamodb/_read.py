@@ -154,28 +154,30 @@ def _handle_reserved_keyword_error(func: CustomCallable) -> CustomCallable:
     return cast(CustomCallable, wrapper)
 
 
+def _unwrap_binary(value: Any) -> Any:
+    # Boto3 also wraps binary values inside DynamoDB maps, lists and binary sets.
+    if isinstance(value, Binary):
+        return value.value  # type: ignore[attr-defined]
+    if isinstance(value, dict):
+        return {k: _unwrap_binary(v) for k, v in value.items()}
+    if isinstance(value, (list, set)):
+        return [_unwrap_binary(v) for v in value]
+    return value
+
+
+def _items_to_arrow_table(items: _ItemsListType, schema: pa.Schema | None) -> pa.Table:
+    return _utils.list_to_arrow_table(mapping=[_unwrap_binary(item) for item in items], schema=schema)
+
+
 def _convert_items(
     items: _ItemsListType,
     as_dataframe: bool,
     arrow_kwargs: dict[str, Any],
 ) -> pd.DataFrame | _ItemsListType:
-    return (
-        _utils.table_refs_to_df(
-            [
-                _utils.list_to_arrow_table(
-                    # Convert DynamoDB "Binary" type to native Python data type
-                    mapping=[
-                        {k: v.value if isinstance(v, Binary) else v for k, v in d.items()}  # type: ignore[attr-defined]
-                        for d in items
-                    ],
-                    schema=arrow_kwargs.pop("schema", None),
-                )
-            ],
-            arrow_kwargs,
-        )
-        if as_dataframe
-        else items
-    )
+    if not as_dataframe:
+        return items
+    table = _items_to_arrow_table(items, schema=arrow_kwargs.pop("schema", None))
+    return _utils.table_refs_to_df([table], arrow_kwargs)
 
 
 def _convert_items_chunked(
@@ -215,7 +217,7 @@ def _read_scan_chunked(
             for d in response.get("Items", [])
         ]
         total_items += len(items)
-        yield _utils.list_to_arrow_table(mapping=items, schema=schema) if as_dataframe else items
+        yield _items_to_arrow_table(items, schema) if as_dataframe else items
 
         if ("Limit" in kwargs) and (total_items >= kwargs["Limit"]):
             break
@@ -241,7 +243,7 @@ def _read_scan(
 
     items = list(itertools.chain.from_iterable(items_iterator))
 
-    return _utils.list_to_arrow_table(mapping=items, schema=schema) if as_dataframe else items
+    return _items_to_arrow_table(items, schema) if as_dataframe else items
 
 
 def _read_query_chunked(table_name: str, dynamodb_client: "DynamoDBClient", **kwargs: Any) -> Iterator[_ItemsListType]:
