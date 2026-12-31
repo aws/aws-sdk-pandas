@@ -101,9 +101,9 @@ def _df_doc_generator(df: pd.DataFrame) -> Generator[dict[str, Any], None, None]
                         _logger.warning(e)
         return v
 
-    df_iter = df.iterrows()
-    for _, document in df_iter:
-        yield {k: _deserialize(v) for k, v in document.items() if np.array(notna(v)).any()}
+    # iterrows() can round integer document IDs when a float column shares the row.
+    for _, *values in df.itertuples(name=None):
+        yield {k: _deserialize(v) for k, v in zip(df.columns, values) if np.array(notna(v)).any()}
 
 
 def _file_line_generator(path: str, is_json: bool = False) -> Generator[Any, None, None]:
