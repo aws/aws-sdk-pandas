@@ -230,7 +230,17 @@ def read_logs(
 
     Returns
     -------
-        Result as a Pandas DataFrame.
+        One row per query result. A leading ``@`` is removed from field names,
+        so ``@message`` becomes ``message``. Values use pandas' string dtype,
+        except that the resulting ``timestamp`` column is parsed as datetimes.
+        Queries with no results return an empty DataFrame without columns.
+
+    Notes
+    -----
+    Choose distinct query aliases if two fields would have the same column name
+    after removing ``@``. For example, alias a custom ``message`` field as
+    ``app_message`` when also selecting ``@message``. Use ``run_query`` to keep
+    the original field names and values.
 
     Examples
     --------
