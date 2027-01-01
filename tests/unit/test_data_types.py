@@ -99,7 +99,12 @@ def test_athena2pandas_duckdb_type_names(dtype: str, expected: str) -> None:
     assert athena2pandas(dtype) == expected
 
 
-@pytest.mark.parametrize("dtype", [pa.binary(), pa.large_binary(), pa.binary(16)])
+@pytest.mark.parametrize("dtype", [pa.string(), pa.large_string(), pa.string_view()])
+def test_pyarrow2athena_string_types(dtype):
+    assert pyarrow2athena(dtype) == "string"
+
+
+@pytest.mark.parametrize("dtype", [pa.binary(), pa.large_binary(), pa.binary(16), pa.binary_view()])
 def test_pyarrow2athena_binary_types(dtype):
     assert pyarrow2athena(dtype) == "binary"
 

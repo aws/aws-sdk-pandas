@@ -40,13 +40,18 @@ def pyarrow2athena(  # noqa: PLR0911,PLR0912
         return "double"
     if pa.types.is_boolean(dtype):
         return "boolean"
-    if pa.types.is_string(dtype) or pa.types.is_large_string(dtype):
+    if pa.types.is_string(dtype) or pa.types.is_large_string(dtype) or pa.types.is_string_view(dtype):
         return "string"
     if pa.types.is_timestamp(dtype):
         return "timestamp"
     if pa.types.is_date(dtype):
         return "date"
-    if pa.types.is_binary(dtype) or pa.types.is_large_binary(dtype) or pa.types.is_fixed_size_binary(dtype):
+    if (
+        pa.types.is_binary(dtype)
+        or pa.types.is_large_binary(dtype)
+        or pa.types.is_fixed_size_binary(dtype)
+        or pa.types.is_binary_view(dtype)
+    ):
         return "binary"
     if pa.types.is_dictionary(dtype):
         return pyarrow2athena(dtype=dtype.value_type, ignore_null=ignore_null)
