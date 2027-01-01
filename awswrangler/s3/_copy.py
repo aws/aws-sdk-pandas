@@ -292,7 +292,7 @@ def copy_objects(
     batch: list[tuple[str, str]] = []
     new_objects: list[str] = []
     for path in paths:
-        path_wo_prefix: str = path.replace(f"{source_path}/", "")
+        path_wo_prefix: str = path.removeprefix(f"{source_path}/")
         path_final: str = f"{target_path}/{path_wo_prefix}"
         if replace_filenames is not None:
             parts: list[str] = path_final.rsplit(sep="/", maxsplit=1)
