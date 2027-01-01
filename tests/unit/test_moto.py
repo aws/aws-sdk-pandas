@@ -304,6 +304,25 @@ def test_copy_one_object_with_replace_filename_succeed(moto_s3_client: "S3Client
     )
 
 
+def test_copy_objects_preserves_source_uri_inside_key(moto_s3_client: "S3Client") -> None:
+    source = "s3://bucket/input/"
+    keys = ["data.csv", f"{source}data.csv"]
+    for key in keys:
+        moto_s3_client.put_object(Bucket="bucket", Key=f"input/{key}", Body=key.encode())
+
+    paths = wr.s3.copy_objects(
+        paths=[f"{source}{key}" for key in keys],
+        source_path=source,
+        target_path="s3://bucket/output/",
+        use_threads=False,
+    )
+
+    assert paths == [f"s3://bucket/output/{key}" for key in keys]
+    for key in keys:
+        obj = moto_s3_client.get_object(Bucket="bucket", Key=f"output/{key}")
+        assert obj["Body"].read() == key.encode()
+
+
 def test_copy_objects_without_replace_filename_succeed(moto_s3_client: "S3Client") -> None:
     bucket = "bucket"
     keys = ["foo/foo1.tmp", "foo/foo2.tmp", "foo/foo3.tmp"]
