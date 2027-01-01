@@ -70,6 +70,20 @@ def test_parse_path(path, result):
     assert parse_path(path) == result
 
 
+def test_parse_path_accesspoint_text_in_key():
+    assert parse_path("s3://bucket/key:accesspoint/name") == ("bucket", "key:accesspoint/name")
+    assert parse_path("s3://arn:aws:s3:us-east-1:123456789012:accesspoint/myap/key:accesspoint/name") == (
+        "arn:aws:s3:us-east-1:123456789012:accesspoint:myap",
+        "key:accesspoint/name",
+    )
+
+
+@pytest.mark.parametrize("path", ["s3://", "s3:///key"])
+def test_parse_path_empty_bucket(path):
+    with pytest.raises(InvalidArgumentValue):
+        parse_path(path)
+
+
 @pytest.mark.parametrize(
     "path", ["", "bucket/key", "https://bucket/key", "S3://bucket/key", "https://host/s3://bucket/key"]
 )
