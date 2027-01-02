@@ -87,6 +87,7 @@ def _fix_csv_types_generator(
     binaries: list[str],
     parse_geometry: list[str],
     decimal_types: dict[str, str] | None = None,
+    arrow_integer_types: dict[str, str] | None = None,
 ) -> Iterator[pd.DataFrame]:
     """Apply data types cast to a Pandas DataFrames Generator."""
     for df in dfs:
@@ -96,6 +97,7 @@ def _fix_csv_types_generator(
             binaries=binaries,
             parse_geometry=parse_geometry,
             decimal_types=decimal_types,
+            arrow_integer_types=arrow_integer_types,
         )
 
 
@@ -114,6 +116,7 @@ def _fix_csv_types(
     binaries: list[str],
     parse_geometry: list[str],
     decimal_types: dict[str, str] | None = None,
+    arrow_integer_types: dict[str, str] | None = None,
 ) -> pd.DataFrame:
     """Apply data types cast to a Pandas DataFrames."""
     if len(df.index) > 0:
@@ -129,6 +132,9 @@ def _fix_csv_types(
 
     for col, col_type in (decimal_types or {}).items():
         df[col] = df[col].astype(pd.ArrowDtype(athena2pyarrow(col_type)))
+
+    for col, arrow_type in (arrow_integer_types or {}).items():
+        df[col] = df[col].astype(arrow_type)
 
     if geopandas and parse_geometry:
         df = _cast_geometry(df, parse_geometry=parse_geometry)
@@ -265,6 +271,7 @@ def _fetch_csv_result(
             binaries=query_metadata.binaries,
             parse_geometry=query_metadata.parse_geometry,
             decimal_types=query_metadata.decimal_types,
+            arrow_integer_types=query_metadata.arrow_integer_types,
         )
         df = _apply_query_metadata(df=df, query_metadata=query_metadata)
         if keep_files is False:
@@ -281,6 +288,7 @@ def _fetch_csv_result(
         binaries=query_metadata.binaries,
         parse_geometry=query_metadata.parse_geometry,
         decimal_types=query_metadata.decimal_types,
+        arrow_integer_types=query_metadata.arrow_integer_types,
     )
     dfs = _add_query_metadata_generator(dfs=dfs, query_metadata=query_metadata)
     if keep_files is False:
@@ -352,6 +360,7 @@ def _build_api_dataframe(
         binaries=query_metadata.binaries,
         parse_geometry=query_metadata.parse_geometry,
         decimal_types=query_metadata.decimal_types,
+        arrow_integer_types=query_metadata.arrow_integer_types,
     )
     return _apply_query_metadata(df=df, query_metadata=query_metadata)
 

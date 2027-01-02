@@ -59,6 +59,7 @@ class _QueryMetadata(NamedTuple):
     # Explicit list of S3 data files produced by the query. Used for COPY on Athena DuckDB, which doesn't write a data
     # manifest, so the files are discovered by listing the output location instead.
     data_paths: list[str] | None = None
+    arrow_integer_types: dict[str, str] | None = None
 
 
 class _WorkGroupConfig(NamedTuple):
@@ -322,6 +323,16 @@ def _get_result_column_types(
     return get_query_columns_types(query_execution_id=query_execution_id, boto3_session=boto3_session)
 
 
+def _csv_integer_dtypes(dtypes: dict[str, str]) -> tuple[dict[str, str], dict[str, str]]:
+    """Return CSV parser dtypes and the Arrow integer dtypes to restore after parsing."""
+    # pandas 2.x can parse nullable Arrow integers through float64, rounding values above 2**53.
+    nullable = {"int64[pyarrow]": "Int64", "uint64[pyarrow]": "UInt64"}
+    restore = {col: dtype for col, dtype in dtypes.items() if dtype in nullable}
+    if not restore:
+        return dtypes, {}
+    return {col: nullable.get(dtype, dtype) for col, dtype in dtypes.items()}, restore
+
+
 def _get_query_metadata(
     query_execution_id: str,
     boto3_session: boto3.Session | None = None,
@@ -393,6 +404,7 @@ def _get_query_metadata(
 
     if metadata_cache_manager is not None and query_execution_id not in metadata_cache_manager:
         metadata_cache_manager.update_cache(items=[_query_execution_payload])
+    dtype, arrow_integer_types = _csv_integer_dtypes(dtype)
     query_metadata: _QueryMetadata = _QueryMetadata(
         execution_id=query_execution_id,
         dtype=dtype,
@@ -405,6 +417,7 @@ def _get_query_metadata(
         manifest_location=manifest_location,
         raw_payload=_query_execution_payload,
         decimal_types=decimal_types,
+        arrow_integer_types=arrow_integer_types,
     )
     _logger.debug("Query metadata:\n%s", query_metadata)
     return query_metadata
