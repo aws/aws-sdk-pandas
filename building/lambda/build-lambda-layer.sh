@@ -109,6 +109,12 @@ pip3 install . ${NO_BINARY_FLAG} --find-links="${PYARROW_WHEEL_DIR}" -t ./python
 rm -rf python/lxml python/lxml-*.dist-info
 pip3 install --no-deps -t ./python "lxml>=6.1.0"
 
+# CVE-2026-126190: Soup Sieve <4.0 has polynomial-time matching for
+# descendant combinators on attacker-controlled documents. Override the
+# transitive dependency in the Lambda layer with a patched release.
+rm -rf python/soupsieve python/soupsieve-*.dist-info
+pip3 install --no-deps -t ./python "soupsieve>=4.1.6,<5"
+
 rm -rf python/pyarrow*
 rm -rf python/boto*
 rm -rf python/urllib3*
