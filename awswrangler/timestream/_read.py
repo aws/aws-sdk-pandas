@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import glob
 import json
 import logging
 from datetime import datetime
@@ -274,6 +275,8 @@ def unload(
     ... )
 
     """
+    if glob.escape(path) != path:
+        raise exceptions.InvalidArgumentValue("The unload path cannot contain wildcard characters (`*`, `?`, `[`).")
     path = path if path.endswith("/") else f"{path}/"
 
     if unload_format not in [None, "CSV", "PARQUET"]:

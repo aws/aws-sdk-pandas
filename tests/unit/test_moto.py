@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import copy
+import glob
 import io
 import json
 import logging
@@ -650,6 +651,69 @@ def test_parquet_write_table_args_applied_to_every_file(moto_s3_client: "S3Clien
         body = moto_s3_client.get_object(Bucket="bucket", Key=path[len("s3://bucket/") :])["Body"].read()
         num_row_groups[path.split("/")[-2]] = pq.ParquetFile(io.BytesIO(body)).num_row_groups
     assert num_row_groups == {"par=a": 2, "par=b": 2}
+
+
+@pytest.mark.parametrize(
+    "pattern,expected",
+    [
+        ("dir/key", ("dir/key", False)),
+        ("run[[]1]/", ("run[1]/", False)),
+        ("a[*]b[?]c", ("a*b?c", False)),
+        ("run[[]1]/part=*/a", ("run[1]/part=", True)),
+        ("run[12]/", ("run", True)),
+        ("run[", ("run", True)),
+    ],
+)
+def test_split_glob_prefix(pattern: str, expected: tuple[str, bool]) -> None:
+    assert wr.s3._list._split_glob_prefix(pattern) == expected
+
+
+@pytest.fixture(scope="function")
+def escaped_prefix(moto_s3_client: "S3Client") -> str:
+    for key in ("run[1]/par=x/a.csv", "run[1]/par=y/b.csv", "run1/par=x/c.csv"):
+        moto_s3_client.put_object(Bucket="bucket", Key=key, Body=b"c0\n1\n")
+    return glob.escape("s3://bucket/run[1]/")
+
+
+def test_escaped_prefix_list_and_read(escaped_prefix: str) -> None:
+    a, b = "s3://bucket/run[1]/par=x/a.csv", "s3://bucket/run[1]/par=y/b.csv"
+    assert wr.s3.list_objects(escaped_prefix) == [a, b]
+    assert wr.s3.list_objects(f"{escaped_prefix}par=*/a.csv") == [a]
+    assert wr.s3.list_directories(escaped_prefix) == ["s3://bucket/run[1]/par=x/", "s3://bucket/run[1]/par=y/"]
+    assert len(wr.s3.read_csv(escaped_prefix)) == 2
+    assert sorted(wr.s3.read_csv(escaped_prefix, dataset=True)["par"]) == ["x", "y"]
+
+
+@pytest.mark.parametrize("mode", ["append", "overwrite", "overwrite_partitions"])
+def test_escaped_prefix_merge_datasets(escaped_prefix: str, mode: str) -> None:
+    result = wr.s3.merge_datasets(source_path=escaped_prefix, target_path="s3://bucket/out/", mode=mode)
+    assert sorted(result) == ["s3://bucket/out/par=x/a.csv", "s3://bucket/out/par=y/b.csv"]
+    assert wr.s3.list_objects("s3://bucket/out/") == sorted(result)
+
+
+def test_escaped_prefix_is_not_deleted(escaped_prefix: str) -> None:
+    before = wr.s3.list_objects(escaped_prefix)
+    wr.s3.delete_objects(escaped_prefix)
+    wr.s3.to_parquet(pd.DataFrame({"c0": [1]}), escaped_prefix, dataset=True, mode="overwrite")
+    wr.s3.merge_datasets(source_path="s3://bucket/run1/", target_path=escaped_prefix, mode="overwrite")
+    assert wr.s3.list_objects(escaped_prefix) == before
+
+    # An escaped full key is still deleted
+    wr.s3.delete_objects(glob.escape(before[0]))
+    assert wr.s3.list_objects(escaped_prefix) == before[1:]
+
+
+def test_athena_list_data_files_literal_path(moto_s3_client: "S3Client", escaped_prefix: str) -> None:
+    moto_s3_client.put_object(Bucket="bucket", Key="run[[]1]/new", Body=b"1")
+    assert wr.athena._read._list_data_files(escaped_prefix, "query-id", None) == ["s3://bucket/run[[]1]/new"]
+
+
+@pytest.mark.parametrize("path", ["s3://bucket/run[1]/", "s3://bucket/run[[]1]/", "s3://bucket/run*/"])
+def test_timestream_unload_wildcard_path(path: str) -> None:
+    with patch("awswrangler.timestream._read.unload_to_files") as unload_to_files:
+        with pytest.raises(wr.exceptions.InvalidArgumentValue):
+            wr.timestream.unload(sql="SELECT 1", path=path)
+    unload_to_files.assert_not_called()
 
 
 def test_s3_delete_object_success(moto_s3_client: "S3Client") -> None:

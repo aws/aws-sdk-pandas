@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import glob
 import logging
 from typing import TYPE_CHECKING, Any, Iterator, Literal
 
@@ -544,6 +545,8 @@ def unload(
     ...     )
 
     """
+    if glob.escape(path) != path:
+        raise exceptions.InvalidArgumentValue("The unload path cannot contain wildcard characters (`*`, `?`, `[`).")
     path = path if path.endswith("/") else f"{path}/"
     unload_to_files(
         sql=sql,
