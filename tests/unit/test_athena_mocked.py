@@ -618,7 +618,7 @@ def test_existing_results_honor_pyarrow_backend(source: str) -> None:
             cache = _read._CacheInfo(True, "csv", "query-id", payload)
             with patch.object(_read, "_check_for_cached_results", return_value=cache):
                 df = wr.athena.read_sql_query(
-                    sql=payload["Query"], database="db", ctas_approach=False, dtype_backend="pyarrow"
+                    sql=payload["Query"], database="db", workgroup="wg", ctas_approach=False, dtype_backend="pyarrow"
                 )
             client.start_query_execution.assert_not_called()
 
