@@ -3,9 +3,10 @@ import os
 
 import pytest
 
+from awswrangler._arrow import _extract_partitions_from_path
 from awswrangler._utils import ensure_cpu_count, get_even_chunks_sizes, parse_path
 from awswrangler.exceptions import InvalidArgumentValue
-from awswrangler.s3._write_dataset import _get_bucket_number
+from awswrangler.s3._write_dataset import _get_bucket_number, _get_subgroup_prefix
 
 logging.getLogger("awswrangler").setLevel(logging.DEBUG)
 
@@ -81,3 +82,30 @@ def test_parse_path_invalid_scheme(path):
 def test_get_bucket_number_non_ascii_string():
     # Hive and Trino hash string bytes as signed Java bytes
     assert _get_bucket_number(5, ["São Paulo"]) == 2
+
+
+@pytest.mark.parametrize(
+    "value,expected_segment",
+    [
+        ("N/A", "status=N%2FA"),
+        ("N", "status=N"),
+        ("a/b/c", "status=a%2Fb%2Fc"),
+        ("100%", "status=100%25"),
+        ("a%2Fb", "status=a%252Fb"),
+        ("%25", "status=%2525"),
+        ("2020-01-01 01:01:01", "status=2020-01-01 01:01:01"),
+    ],
+)
+def test_partition_value_escaping_roundtrip(value, expected_segment):
+    path_root = "s3://bucket/prefix/"
+    prefix = _get_subgroup_prefix((value,), ["status"], path_root)
+    assert prefix == f"{path_root}{expected_segment}/"
+    assert _extract_partitions_from_path(path_root, f"{prefix}file.parquet") == {"status": value}
+
+
+def test_extract_partitions_preserves_non_slash_percent_sequences():
+    path_root = "s3://bucket/prefix/"
+    assert _extract_partitions_from_path(path_root, f"{path_root}status=foo%20bar/file.parquet") == {
+        "status": "foo%20bar"
+    }
+    assert _extract_partitions_from_path(path_root, f"{path_root}status=N%2fa/file.parquet") == {"status": "N/a"}

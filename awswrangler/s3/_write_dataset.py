@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import logging
 from typing import Any, Callable
-from urllib.parse import quote
 
 import boto3
 import numpy as np
@@ -74,8 +73,12 @@ def _get_value_hash(value: str | int | bool) -> int:
     )
 
 
+def _escape_partition_value(value: Any) -> str:
+    return str(value).replace("%", "%25").replace("/", "%2F")
+
+
 def _get_subgroup_prefix(keys: tuple[str, None], partition_cols: list[str], path_root: str) -> str:
-    subdir = "/".join([f"{name}={quote(str(val), safe='')}" for name, val in zip(partition_cols, keys)])
+    subdir = "/".join([f"{name}={_escape_partition_value(val)}" for name, val in zip(partition_cols, keys)])
     return f"{path_root}{subdir}/"
 
 

@@ -5,8 +5,8 @@ from __future__ import annotations
 import datetime
 import json
 import logging
+import re
 from typing import Any, Tuple, cast
-from urllib.parse import unquote
 
 import pyarrow as pa
 
@@ -14,6 +14,13 @@ import awswrangler.pandas as pd
 from awswrangler._data_types import athena2pyarrow
 
 _logger: logging.Logger = logging.getLogger(__name__)
+
+
+_PARTITION_UNESCAPE_RE = re.compile(r"%(?:25|2[fF])")
+
+
+def _unescape_partition_value(value: str) -> str:
+    return _PARTITION_UNESCAPE_RE.sub(lambda m: "%" if m.group(0) == "%25" else "/", value)
 
 
 def _extract_partitions_from_path(path_root: str, path: str) -> dict[str, str]:
@@ -26,7 +33,7 @@ def _extract_partitions_from_path(path_root: str, path: str) -> dict[str, str]:
     if not dirs:
         return {}
     values_tups = cast(Tuple[Tuple[str, str]], tuple(tuple(x.split("=", maxsplit=1)[:2]) for x in dirs))
-    values_dics: dict[str, str] = {name: unquote(value) for name, value in values_tups}
+    values_dics: dict[str, str] = {name: _unescape_partition_value(value) for name, value in values_tups}
     return values_dics
 
 
