@@ -6,6 +6,7 @@ import datetime
 import json
 import logging
 from typing import Any, Tuple, cast
+from urllib.parse import unquote
 
 import pyarrow as pa
 
@@ -25,7 +26,7 @@ def _extract_partitions_from_path(path_root: str, path: str) -> dict[str, str]:
     if not dirs:
         return {}
     values_tups = cast(Tuple[Tuple[str, str]], tuple(tuple(x.split("=", maxsplit=1)[:2]) for x in dirs))
-    values_dics: dict[str, str] = dict(values_tups)
+    values_dics: dict[str, str] = {name: unquote(value) for name, value in values_tups}
     return values_dics
 
 
