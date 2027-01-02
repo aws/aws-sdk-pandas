@@ -29,6 +29,7 @@ def _path2list(
     suffix: str | list[str] | None = None,
     ignore_suffix: str | list[str] | None = None,
     ignore_empty: bool = False,
+    escaped_as_prefix: bool = True,
 ) -> list[str]:
     """Convert Amazon S3 path to list of objects."""
     _suffix: list[str] | None = [suffix] if isinstance(suffix, str) else suffix
@@ -45,6 +46,7 @@ def _path2list(
                 last_modified_end=last_modified_end,
                 ignore_empty=ignore_empty,
                 s3_additional_kwargs=s3_additional_kwargs,
+                escaped_as_prefix=escaped_as_prefix,
             )
             for path in paths
         ]
@@ -73,11 +75,24 @@ def _validate_datetimes(
             raise exceptions.InvalidArgumentValue("last_modified_begin is bigger than last_modified_end.")
 
 
+def _split_glob_prefix(pattern: str) -> tuple[str, bool]:
+    """Return the literal prefix of a pattern, without `glob.escape` sequences, and if a wildcard follows it."""
+    prefix = ""
+    n = 0
+    while n < len(pattern):
+        if pattern[n : n + 3] in ("[*]", "[?]", "[[]"):
+            prefix += pattern[n + 1]
+            n += 3
+        elif pattern[n] in "*?[":
+            return prefix, True
+        else:
+            prefix += pattern[n]
+            n += 1
+    return prefix, False
+
+
 def _prefix_cleanup(prefix: str) -> str:
-    for n, c in enumerate(prefix):
-        if c in ["*", "?", "["]:
-            return prefix[:n]
-    return prefix
+    return _split_glob_prefix(prefix)[0]
 
 
 def _list_objects(
@@ -90,12 +105,15 @@ def _list_objects(
     last_modified_begin: datetime.datetime | None = None,
     last_modified_end: datetime.datetime | None = None,
     ignore_empty: bool = False,
+    escaped_as_prefix: bool = True,
 ) -> Iterator[list[str]]:
     suffix: list[str] | None = [suffix] if isinstance(suffix, str) else suffix
     ignore_suffix: list[str] | None = [ignore_suffix] if isinstance(ignore_suffix, str) else ignore_suffix
     _validate_datetimes(last_modified_begin=last_modified_begin, last_modified_end=last_modified_end)
     bucket, pattern = _utils.parse_path(path=path)
-    prefix: str = _prefix_cleanup(prefix=pattern)
+    prefix, has_wildcard = _split_glob_prefix(pattern)
+    if escaped_as_prefix and not has_wildcard:
+        pattern = prefix
 
     return _list_objects_paginate(
         bucket=bucket,

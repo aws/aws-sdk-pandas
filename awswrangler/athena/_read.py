@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import csv
+import glob
 import io
 import logging
 import sys
@@ -948,7 +949,8 @@ def _unload(
 def _list_data_files(path: str, query_execution_id: str, boto3_session: boto3.Session | None) -> list[str]:
     """List the files a query wrote to ``path``, excluding the query's own result files."""
     data_files: list[str] = []
-    for file_path in s3.list_objects(path=path, boto3_session=boto3_session):
+    # The query wrote to the literal path, so do not read it as a pattern
+    for file_path in s3.list_objects(path=glob.escape(path), boto3_session=boto3_session):
         is_query_result_file = file_path.rsplit("/", 1)[-1].startswith(query_execution_id)
         if not is_query_result_file:
             data_files.append(file_path)

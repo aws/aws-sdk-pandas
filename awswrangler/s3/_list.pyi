@@ -15,7 +15,9 @@ def _path2list(
     suffix: str | list[str] | None = ...,
     ignore_suffix: str | list[str] | None = ...,
     ignore_empty: bool = ...,
+    escaped_as_prefix: bool = ...,
 ) -> list[str]: ...
+def _split_glob_prefix(pattern: str) -> tuple[str, bool]: ...
 def _prefix_cleanup(prefix: str) -> str: ...
 def _list_objects_paginate(
     bucket: str,

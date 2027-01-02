@@ -15,7 +15,7 @@ from awswrangler._executor import _BaseExecutor, _get_executor
 from awswrangler.distributed.ray import ray_get
 from awswrangler.s3._delete import delete_objects
 from awswrangler.s3._fs import get_botocore_valid_kwargs
-from awswrangler.s3._list import list_objects
+from awswrangler.s3._list import _split_glob_prefix, list_objects
 
 if TYPE_CHECKING:
     from mypy_boto3_s3 import S3Client
@@ -178,6 +178,10 @@ def merge_datasets(
     paths: list[str] = list_objects(path=f"{source_path}/", ignore_empty=ignore_empty, boto3_session=boto3_session)
     if len(paths) < 1:
         return []
+
+    # The listed paths are not escaped
+    literal_source_path, has_wildcard = _split_glob_prefix(source_path)
+    source_path = source_path if has_wildcard else literal_source_path
 
     if mode == "overwrite":
         _logger.debug("Deleting to overwrite: %s/", target_path)

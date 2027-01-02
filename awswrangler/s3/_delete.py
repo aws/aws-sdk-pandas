@@ -130,6 +130,8 @@ def delete_objects(
         last_modified_end=last_modified_end,
         s3_client=s3_client,
         s3_additional_kwargs=s3_additional_kwargs,
+        # Writers pass their literal target path here, so an escaped path must not delete everything below the prefix
+        escaped_as_prefix=False,
     )
     paths_by_bucket: dict[str, list[str]] = _split_paths_by_bucket(paths)
 
