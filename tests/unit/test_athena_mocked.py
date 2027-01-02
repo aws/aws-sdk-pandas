@@ -142,6 +142,38 @@ def test_get_query_metadata_category_takes_precedence_over_decimal() -> None:
     assert meta.decimal_types == {}
 
 
+def test_arrow_integer_csv_chunks_preserve_unsigned_values_and_categories() -> None:
+    with patch.object(_utils, "get_query_columns_types", return_value={"qty": "UBIGINT", "code": "BIGINT"}):
+        meta = _utils._get_query_metadata(
+            query_execution_id="query-id",
+            query_execution_payload=_payload(_DUCKDB, managed=False),
+            dtype_backend="pyarrow",
+            categories=["code"],
+        )
+
+    def read_csv(**kwargs: Any) -> Any:
+        data = io.StringIO("qty,code\n9007199254740993,1\n,2\n18446744073709551615,1\n")
+        return pd.read_csv(
+            data, dtype=kwargs["dtype"], dtype_backend=kwargs["dtype_backend"], chunksize=kwargs["chunksize"]
+        )
+
+    with patch.object(_read.s3, "read_csv", side_effect=read_csv):
+        first, second = _read._fetch_csv_result(
+            query_metadata=meta,
+            keep_files=True,
+            chunksize=2,
+            use_threads=False,
+            boto3_session=None,
+            s3_additional_kwargs=None,
+            dtype_backend="pyarrow",
+        )
+    assert first["qty"].dtype == second["qty"].dtype == pd.ArrowDtype(pa.uint64())
+    assert first["qty"].iloc[0] == 9007199254740993
+    assert pd.isna(first["qty"].iloc[1])
+    assert second["qty"].iloc[0] == 18446744073709551615
+    assert isinstance(first["code"].dtype, pd.CategoricalDtype)
+
+
 @pytest.mark.parametrize(
     "engine_version,expected",
     [
@@ -588,6 +620,46 @@ def test_fetch_parquet_result_uses_data_paths() -> None:
     data_manifest.assert_not_called()
     assert read_parquet.call_args.kwargs["path"] == ["s3://bucket/t/file.parquet"]
     assert df["i"].tolist() == [1]
+
+
+@pytest.mark.parametrize("source", ["get_query_results", "cache_hit"])
+def test_existing_results_honor_pyarrow_backend(source: str) -> None:
+    payload = _payload(_V3, managed=True, Query="SELECT amount, qty FROM orders")
+    page = {
+        "ResultSet": {
+            "ResultSetMetadata": {
+                "ColumnInfo": [
+                    {"Name": "amount", "Type": "decimal", "Precision": 20, "Scale": 2},
+                    {"Name": "qty", "Type": "bigint"},
+                ]
+            },
+            "Rows": [
+                {"Data": [{"VarCharValue": "amount"}, {"VarCharValue": "qty"}]},
+                {"Data": [{"VarCharValue": "12.34"}, {"VarCharValue": "9007199254740993"}]},
+                {"Data": [{}, {}]},
+            ],
+        }
+    }
+    client = MagicMock()
+    client.get_query_execution.return_value = {"QueryExecution": payload}
+    client.get_query_results.return_value = page
+    client.get_paginator.return_value.paginate.return_value = [page]
+    with patch("awswrangler._utils.client", return_value=client), patch.object(_read, "_cache_manager", None):
+        if source == "get_query_results":
+            df = wr.athena.get_query_results(query_execution_id="query-id", dtype_backend="pyarrow")
+        else:
+            cache = _read._CacheInfo(True, "csv", "query-id", payload)
+            with patch.object(_read, "_check_for_cached_results", return_value=cache):
+                df = wr.athena.read_sql_query(
+                    sql=payload["Query"], database="db", workgroup="wg", ctas_approach=False, dtype_backend="pyarrow"
+                )
+            client.start_query_execution.assert_not_called()
+
+    assert df["amount"].dtype == pd.ArrowDtype(pa.decimal128(20, 2))
+    assert df["qty"].dtype == pd.ArrowDtype(pa.int64())
+    assert df["amount"].iloc[0] == Decimal("12.34")
+    assert df["qty"].iloc[0] == 9007199254740993
+    assert pd.isna(df["qty"].iloc[1])
 
 
 def test_get_query_results_rejects_duckdb_copy() -> None:
