@@ -590,6 +590,43 @@ def test_fetch_parquet_result_uses_data_paths() -> None:
     assert df["i"].tolist() == [1]
 
 
+@pytest.mark.parametrize("source", ["get_query_results", "cache_hit"])
+def test_existing_results_honor_pyarrow_backend(source: str) -> None:
+    payload = _payload(_V3, managed=True, Query="SELECT amount, qty FROM orders")
+    page = {
+        "ResultSet": {
+            "ResultSetMetadata": {
+                "ColumnInfo": [
+                    {"Name": "amount", "Type": "decimal", "Precision": 20, "Scale": 2},
+                    {"Name": "qty", "Type": "bigint"},
+                ]
+            },
+            "Rows": [
+                {"Data": [{"VarCharValue": "amount"}, {"VarCharValue": "qty"}]},
+                {"Data": [{"VarCharValue": "12.34"}, {"VarCharValue": "42"}]},
+            ],
+        }
+    }
+    client = MagicMock()
+    client.get_query_execution.return_value = {"QueryExecution": payload}
+    client.get_query_results.return_value = page
+    client.get_paginator.return_value.paginate.return_value = [page]
+    with patch("awswrangler._utils.client", return_value=client), patch.object(_read, "_cache_manager", None):
+        if source == "get_query_results":
+            df = wr.athena.get_query_results(query_execution_id="query-id", dtype_backend="pyarrow")
+        else:
+            cache = _read._CacheInfo(True, "csv", "query-id", payload)
+            with patch.object(_read, "_check_for_cached_results", return_value=cache):
+                df = wr.athena.read_sql_query(
+                    sql=payload["Query"], database="db", ctas_approach=False, dtype_backend="pyarrow"
+                )
+            client.start_query_execution.assert_not_called()
+
+    assert df["amount"].dtype == pd.ArrowDtype(pa.decimal128(20, 2))
+    assert df["qty"].dtype == pd.ArrowDtype(pa.int64())
+    assert df["amount"].iloc[0] == Decimal("12.34")
+
+
 def test_get_query_results_rejects_duckdb_copy() -> None:
     payload = _payload(_DUCKDB, managed=False, SubstatementType="COPY_TO", Query="COPY (SELECT 1) TO 's3://b/p/'")
     client = MagicMock()

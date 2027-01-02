@@ -513,6 +513,7 @@ def _resolve_query_with_cache(
         query_execution_payload=cache_info.query_execution_payload,
         metadata_cache_manager=_cache_manager,
         athena_query_wait_polling_delay=athena_query_wait_polling_delay,
+        dtype_backend=dtype_backend,
     )
     if cache_info.file_format == "parquet":
         return _fetch_parquet_result(
@@ -1051,6 +1052,7 @@ def get_query_results(
         categories=categories,
         metadata_cache_manager=_cache_manager,
         athena_query_wait_polling_delay=athena_query_wait_polling_delay,
+        dtype_backend=dtype_backend,
     )
     _logger.debug("Query metadata:\n%s", query_metadata)
     client_athena = _utils.client(service_name="athena", session=boto3_session)
