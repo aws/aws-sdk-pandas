@@ -36,3 +36,12 @@ def test_wait_query_returns_on_complete() -> None:
         response = wr.cloudwatch.wait_query(query_id="query-id", cloudwatch_query_wait_polling_delay=0)
     assert response["status"] == "Complete"
     assert client.get_query_results.call_count == 2
+
+
+@pytest.mark.parametrize("statuses", [["Unknown"], ["Scheduled", "Running", "Unknown"]])
+def test_wait_query_raises_on_unknown_status(statuses: list[str]) -> None:
+    client = _mock_logs_client(statuses)
+    with patch("awswrangler.cloudwatch._utils.client", return_value=client):
+        with pytest.raises(exceptions.QueryFailed, match="query-id.*Unknown"):
+            wr.cloudwatch.wait_query(query_id="query-id", cloudwatch_query_wait_polling_delay=0)
+    assert client.get_query_results.call_count == len(statuses)

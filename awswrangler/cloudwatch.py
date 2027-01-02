@@ -131,11 +131,11 @@ def wait_query(
     ... response = wr.cloudwatch.wait_query(query_id=query_id)
 
     """
-    final_states: list[str] = ["Complete", "Failed", "Cancelled", "Timeout"]
+    pending_states = {"Scheduled", "Running"}
     client_logs = _utils.client(service_name="logs", session=boto3_session)
     response = client_logs.get_query_results(queryId=query_id)
     status = response["status"]
-    while status not in final_states:
+    while status in pending_states:
         time.sleep(cloudwatch_query_wait_polling_delay)
         response = client_logs.get_query_results(queryId=query_id)
         status = response["status"]
@@ -146,6 +146,8 @@ def wait_query(
         raise exceptions.QueryCancelled(f"query ID: {query_id}")
     if status == "Timeout":
         raise exceptions.QueryFailed(f"query ID: {query_id} timed out")
+    if status != "Complete":
+        raise exceptions.QueryFailed(f"query ID: {query_id} returned unexpected status {status!r}")
     return cast(Dict[str, Any], response)
 
 
